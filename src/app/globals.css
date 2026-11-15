@@ -28,6 +28,10 @@
     /* Space Blue */
     --accent-foreground: 0 0% 100%;
     /* White for contrast */
+    --accent-text: 220 80% 40%;
+    /* Blue darkened for use as text on light surfaces; the --accent
+       fill already passes there, this value passes with margin.
+       Fills keep using --accent. */
     --destructive: 0 78% 44%;
     --destructive-foreground: 60 9.1% 97.8%;
     --destructive-text: 0 78% 44%;
@@ -110,6 +114,10 @@
     /* Space Blue */
     --accent-foreground: 0 0% 100%;
     /* White for contrast */
+    --accent-text: 220 90% 72%;
+    /* Blue lightened for use as text on dark grounds: the --accent
+       fill reads at roughly 3.5:1 as small text there; this value
+       passes at 7:1 or better. Fills keep using --accent. */
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 0 0% 100%;
     --destructive-text: 0 85% 68%;

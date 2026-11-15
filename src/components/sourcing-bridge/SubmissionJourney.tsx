@@ -22,7 +22,7 @@ const stages = [
   {
     step: '01',
     title: 'Submit',
-    tagline: 'Your package enters the secure engineering vault.',
+    tagline: 'Your CAD, drawings and BOM are stored in a secure vault after you submit them.',
     icon: Send,
     provide: 'CAD files, 2D drawings, BOM, target date, and your contact email.',
     action: 'Your files land in the secure vault. Access is restricted to the SEDS Sourcing Bridge engineering team only.',
@@ -31,7 +31,7 @@ const stages = [
   {
     step: '02',
     title: 'Package received',
-    tagline: 'We confirm everything arrived intact.',
+    tagline: 'We check your files for completeness and tell you if anything is missing.',
     icon: Inbox,
     provide: 'Nothing more, unless we spot a gap.',
     action: 'Completeness check: file integrity, formats, required fields, and export classification screening.',
@@ -40,7 +40,7 @@ const stages = [
   {
     step: '03',
     title: 'Engineering review',
-    tagline: 'Fellows at SJTU review your design for manufacturability.',
+    tagline: 'Engineering fellows review your design for manufacturability before quoting.',
     icon: FileSearch,
     provide: 'Quick answers to clarifying questions, only if we have any.',
     action: 'On-ground engineering fellows review tolerances, wall thicknesses, materials, and assembly approach.',
@@ -58,7 +58,7 @@ const stages = [
   {
     step: '05',
     title: 'Factory quote',
-    tagline: 'Real numbers from verified manufacturing bases.',
+    tagline: 'We solicit factory-direct quotes across the verified network and check them against your DFM notes.',
     icon: Receipt,
     provide: 'Your target budget window, if you have one.',
     action: 'We solicit factory-direct benchmark quotes across the verified network and sanity-check them against your DFM notes.',
@@ -77,7 +77,7 @@ const stages = [
   {
     step: '07',
     title: 'Production',
-    tagline: 'Your approved design goes to the factory floor.',
+    tagline: 'Your approved parts enter production with an on-ground engineer coordinating the run.',
     icon: Cog,
     provide: 'Your approved package is already in the vault. No further action needed.',
     action: 'Spindle time is booked and an on-ground engineer coordinates the run, watching tolerances in person.',
@@ -95,7 +95,7 @@ const stages = [
   {
     step: '09',
     title: 'QC report',
-    tagline: 'Final verification before anything ships.',
+    tagline: 'We complete a final QC pass and prepare the full report package before shipment.',
     icon: ClipboardCheck,
     provide: 'Approval of the FAI results, or revision requests if something is off.',
     action: 'Final QC pass, packing documentation, and shipment preparation.',
@@ -104,7 +104,7 @@ const stages = [
   {
     step: '10',
     title: 'Shipment',
-    tagline: 'Inspected hardware, tracked to your lab.',
+    tagline: 'Your inspected hardware is dispatched by express air with full tracking.',
     icon: PlaneTakeoff,
     provide: 'Shipping address and any customs details for your institution.',
     action: 'Express air dispatch with full tracking and export-compliant documentation.',
@@ -118,7 +118,7 @@ export default function SubmissionJourney() {
       <div className="container mx-auto px-4 md:px-6 max-w-4xl">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-14">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-xs font-accent tracking-widest uppercase mb-4 shadow-sm">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary-text text-xs font-accent tracking-widest uppercase mb-4 shadow-sm">
             After You Click Submit
           </div>
           <h2 className="text-4xl sm:text-6xl font-headline tracking-wide text-foreground uppercase mb-4">
@@ -167,7 +167,7 @@ export default function SubmissionJourney() {
                         {stage.title}
                       </h3>
                       {isGate && (
-                        <span className="px-2.5 py-0.5 rounded text-xs font-accent uppercase tracking-wider border font-semibold text-primary bg-primary/10 border-primary/30">
+                        <span className="px-2.5 py-0.5 rounded text-xs font-accent uppercase tracking-wider border font-semibold text-primary-text bg-primary/10 border-primary/30">
                           Approval Gate
                         </span>
                       )}
@@ -184,22 +184,22 @@ export default function SubmissionJourney() {
 
                     <dl className="divide-y divide-border/50 text-xs sm:text-sm">
                       <div className="flex gap-3 py-2.5 first:pt-0">
-                        <dt className="w-24 shrink-0 font-accent uppercase tracking-wider text-foreground/60 font-semibold">
+                        <dt className="w-24 shrink-0 text-xs font-accent uppercase tracking-wider text-foreground/60 font-semibold">
                           You provide
                         </dt>
-                        <dd className="text-muted-foreground font-body leading-relaxed">{stage.provide}</dd>
+                        <dd className="text-sm text-muted-foreground font-body leading-relaxed">{stage.provide}</dd>
                       </div>
                       <div className="flex gap-3 py-2.5">
-                        <dt className="w-24 shrink-0 font-accent uppercase tracking-wider text-foreground/60 font-semibold">
+                        <dt className="w-24 shrink-0 text-xs font-accent uppercase tracking-wider text-foreground/60 font-semibold">
                           We do
                         </dt>
-                        <dd className="text-muted-foreground font-body leading-relaxed">{stage.action}</dd>
+                        <dd className="text-sm text-muted-foreground font-body leading-relaxed">{stage.action}</dd>
                       </div>
                       <div className="flex gap-3 py-2.5 last:pb-0">
-                        <dt className="w-24 shrink-0 font-accent uppercase tracking-wider text-foreground/60 font-semibold">
+                        <dt className="w-24 shrink-0 text-xs font-accent uppercase tracking-wider text-foreground/60 font-semibold">
                           You receive
                         </dt>
-                        <dd className="text-muted-foreground font-body leading-relaxed">{stage.receive}</dd>
+                        <dd className="text-sm text-muted-foreground font-body leading-relaxed">{stage.receive}</dd>
                       </div>
                     </dl>
                   </div>

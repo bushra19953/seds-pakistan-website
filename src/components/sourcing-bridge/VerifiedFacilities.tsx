@@ -179,10 +179,10 @@ function FacilityCard({ facility }: { facility: Facility }) {
                 <span className="text-muted-foreground"> · {facility.counterparty.role}</span>
               </p>
             </div>
-            <p className="text-xs font-body text-muted-foreground leading-relaxed text-justify">
+            <p className="text-sm font-body text-muted-foreground leading-relaxed">
               {facility.auditNote}
             </p>
-            <p className="text-xs font-body text-muted-foreground leading-relaxed">
+            <p className="text-sm font-body text-muted-foreground leading-relaxed">
               <span className="text-primary-text font-semibold">Evidence: </span>
               {facility.evidence}
             </p>
@@ -221,7 +221,7 @@ export default function VerifiedFacilities() {
           <h2 className="text-4xl sm:text-6xl font-headline tracking-wide text-foreground uppercase text-glow mb-4">
             Verified Facilities
           </h2>
-          <p className="text-muted-foreground font-body text-base sm:text-lg text-justify max-w-2xl mx-auto">
+          <p className="text-muted-foreground font-body text-base sm:text-lg max-w-2xl mx-auto">
             We do not list a facility until someone from the SEDS network has walked its
             floor. Every base below passed a six-point verification: inspection, machinery
             checks, material traceability, QA review, first-article inspection, and SEDS

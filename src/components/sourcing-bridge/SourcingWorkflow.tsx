@@ -9,7 +9,7 @@ export default function SourcingWorkflow() {
       description: 'Upload your 3D models (.STEP) and 2D GD&T drawings (.PDF) through our secure intake portal. Electronics BOMs ride along inside the .ZIP package with your CAD.',
       icon: UploadCloud,
       badge: 'Step 1',
-      badgeColor: 'text-primary bg-primary/10 border-primary/30',
+      badgeColor: 'text-primary-text bg-primary/10 border-primary/30',
     },
     {
       step: '02',
@@ -17,15 +17,15 @@ export default function SourcingWorkflow() {
       description: 'Our engineers review your design for manufacturability and get you a factory-direct quote.',
       icon: FileSearch,
       badge: 'Step 2',
-      badgeColor: 'text-accent bg-accent/10 border-accent/30',
+      badgeColor: 'text-accent-text bg-accent/10 border-accent/30',
     },
     {
       step: '03',
       title: 'Precision Machining',
-      description: 'Your parts go straight onto 5-axis machining centers or automated SMT assembly lines.',
+      description: 'Your parts go straight onto 5-axis machining centres, and electronics jobs go through network assembly partners.',
       icon: Cog,
       badge: 'Step 3',
-      badgeColor: 'text-primary bg-primary/10 border-primary/30',
+      badgeColor: 'text-primary-text bg-primary/10 border-primary/30',
     },
     {
       step: '04',
@@ -33,7 +33,7 @@ export default function SourcingWorkflow() {
       description: 'First-article inspection in Shanghai, full QC reports, then express air shipping to you.',
       icon: PlaneTakeoff,
       badge: 'Step 4',
-      badgeColor: 'text-accent bg-accent/10 border-accent/30',
+      badgeColor: 'text-accent-text bg-accent/10 border-accent/30',
     },
   ];
 
@@ -42,13 +42,13 @@ export default function SourcingWorkflow() {
       <div className="container mx-auto px-4 md:px-6 max-w-6xl">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-16">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-xs font-accent tracking-widest uppercase mb-4 shadow-sm">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary-text text-xs font-accent tracking-widest uppercase mb-4 shadow-sm">
             How It Works
           </div>
           <h2 className="text-4xl sm:text-6xl font-headline tracking-wide text-foreground uppercase text-glow mb-4">
             From CAD to Hardware in Four Steps
           </h2>
-          <p className="text-muted-foreground font-body text-base sm:text-lg text-justify max-w-2xl mx-auto">
+          <p className="text-muted-foreground font-body text-base sm:text-lg max-w-2xl mx-auto">
             From your CAD workstation to inspected hardware at your lab.
           </p>
         </div>
@@ -78,7 +78,7 @@ export default function SourcingWorkflow() {
                 <h3 className="text-2xl font-headline tracking-wide text-foreground uppercase mb-2 group-hover:text-primary transition-colors">
                   {step.title}
                 </h3>
-                <p className="text-xs sm:text-sm text-muted-foreground font-body leading-relaxed text-justify">
+                <p className="text-sm text-muted-foreground font-body leading-relaxed">
                   {step.description}
                 </p>
               </div>

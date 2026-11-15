@@ -23,6 +23,7 @@ import {
   FileCheck,
 } from 'lucide-react';
 import CadDropzone, { CadUploadMeta } from './cad-dropzone';
+import { SOURCING_PILOTS } from '@/lib/sourcing-pilots';
 
 // Must match MANUFACTURING_CATEGORIES in src/app/api/sourcing/rfq/route.ts exactly.
 // The server rejects any category not on this list.
@@ -43,30 +44,11 @@ const AFFILIATIONS = [
   'Aerospace Startup / Team',
 ];
 
-// One-click pilot packages: prefill category + material + quantity for teams testing us first.
-const PILOT_PACKAGES = [
-  {
-    title: '5-Axis CNC Motor Mounts & Brackets',
-    desc: 'Al 7075-T651 billet machining, lightweight pocketing, hard anodized.',
-    category: CATEGORIES[0],
-    material: 'Al 7075-T651 (Hard Anodized Type III)',
-    quantity: '2 prototypes + 15 flight units',
-  },
-  {
-    title: 'Avionics Flight Computer Prototypes',
-    desc: 'Turnkey 4-to-8 layer SMT PCBA with full BGA X-Ray inspection.',
-    category: CATEGORIES[1],
-    material: 'FR4 High-Tg / ENIG Gold Finish',
-    quantity: '5 turnkey prototypes',
-  },
-  {
-    title: 'Static Test Stand Plates & Foam',
-    desc: 'Static test stand thrust plates and custom CNC-cut protective case foam.',
-    category: CATEGORIES[3],
-    material: 'Thrust plates / CNC-cut case foam inserts',
-    quantity: '1 pilot set',
-  },
-];
+// One-click pilot packages: prefill category + material + quantity for teams
+// testing us first. The list itself lives in src/lib/sourcing-pilots.ts and is
+// shared with PilotPackagesSection so the section and this picker can never
+// drift apart again.
+const PILOT_PACKAGES = SOURCING_PILOTS;
 
 const E164_REGEX = /^\+[1-9]\d{7,14}$/;
 
@@ -283,15 +265,29 @@ export default function UnifiedRFQForm() {
   const inputClass = (hasError?: string) =>
     `bg-card border ${hasError ? 'border-destructive' : 'border-border'} text-foreground placeholder:text-muted-foreground`;
 
-  const fieldLabel = (text: string, required?: boolean) => (
-    <Label className="text-xs font-accent uppercase tracking-wider font-semibold flex items-center gap-1">
+  const fieldLabel = (text: string, required?: boolean, htmlFor?: string) => (
+    <Label
+      htmlFor={htmlFor}
+      className="text-xs font-accent uppercase tracking-wider font-semibold flex items-center gap-1"
+    >
       <span>{text}</span>
-      {required && <span className="text-primary">*</span>}
+      {required && <span className="text-primary-text">*</span>}
     </Label>
   );
 
   const fieldError = (key: string) =>
-    errors[key] ? <p className="text-xs text-destructive-text">{errors[key]}</p> : null;
+    errors[key] ? (
+      <p id={`unified-${key}-error`} role="alert" className="text-xs text-destructive-text">
+        {errors[key]}
+      </p>
+    ) : null;
+
+  // Accessibility wiring for a field with a possible error: the input points
+  // at its error paragraph and reports its own validity state.
+  const ariaFor = (key: string) => ({
+    'aria-invalid': errors[key] ? (true as const) : undefined,
+    'aria-describedby': errors[key] ? `unified-${key}-error` : undefined,
+  });
 
   const summaryRows = useMemo(
     () => [
@@ -338,7 +334,7 @@ export default function UnifiedRFQForm() {
               {trackingToken}
               <Copy className="w-5 h-5" />
             </button>
-            <div className="mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent/10 border border-accent/25 text-xs font-accent uppercase tracking-wider text-accent">
+            <div className="mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent/10 border border-accent/25 text-xs font-accent uppercase tracking-wider text-accent-text">
               <Shield className="w-4 h-4" />
               <span>Mutual NDA IP Protection Active</span>
             </div>
@@ -355,16 +351,17 @@ export default function UnifiedRFQForm() {
     <section id="intake-form" className="py-16 md:py-24 bg-background border-t border-border/30">
       <div className="container mx-auto px-4 md:px-6 max-w-4xl">
         <div className="text-center max-w-3xl mx-auto mb-10">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-xs font-accent tracking-widest uppercase mb-4">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary-text text-xs font-accent tracking-widest uppercase mb-4">
             <Factory className="w-3.5 h-3.5 text-primary" />
             <span>Request Manufacturing Quote</span>
           </div>
           <h2 className="text-4xl sm:text-5xl font-headline tracking-wide text-foreground uppercase mb-4">
-            Get a 48-Hour DFM Review
+            Get a Free 48-Hour DFM Review
           </h2>
           <p className="text-muted-foreground font-body text-base sm:text-lg">
             Tell us what you are manufacturing and drop your CAD files. Our Shanghai fellows review tolerances
-            and toolpaths, then deliver factory-direct pricing within 48 hours.
+            and toolpaths, then deliver factory-direct pricing within 48 hours. The review is free; nothing is
+            manufactured without your approval.
           </p>
         </div>
 
@@ -404,7 +401,11 @@ export default function UnifiedRFQForm() {
             {/* Progress indicator */}
             <ol className="flex items-center justify-between gap-2 mb-10">
               {STEPS.map((s) => (
-                <li key={s.index} className="flex-1 flex flex-col items-center text-center">
+                <li
+                  key={s.index}
+                  aria-current={s.index === step ? 'step' : undefined}
+                  className="flex-1 flex flex-col items-center text-center"
+                >
                   <div
                     className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-accent font-bold border transition-colors ${
                       s.index < step
@@ -433,11 +434,11 @@ export default function UnifiedRFQForm() {
             {step === 1 && (
               <div className="space-y-6">
                 {/* Pilot packages */}
-                <div className="p-5 sm:p-6 rounded-2xl bg-card/90 border border-emerald-500/30 space-y-4">
+                <div className="space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-                      <span className="text-xs sm:text-sm font-accent uppercase tracking-widest text-emerald-400 font-bold">
+                      <span className="w-2.5 h-2.5 rounded-full bg-primary" />
+                      <span className="text-xs sm:text-sm font-accent uppercase tracking-widest text-primary-text font-bold">
                         Testing Us First? Rapid $200-$500 Pilot Packages
                       </span>
                     </div>
@@ -457,19 +458,20 @@ export default function UnifiedRFQForm() {
                           clearError('category');
                           toast({ title: 'Pilot Package Selected', description: pkg.title });
                         }}
-                        className={`p-3.5 rounded-xl bg-background/90 border text-left transition-all cursor-pointer flex flex-col justify-between group ${
+                        aria-pressed={category === pkg.category}
+                        className={`p-3.5 rounded-lg bg-background/90 border text-left transition-all cursor-pointer flex flex-col justify-between group ${
                           category === pkg.category
-                            ? 'border-emerald-500/70 bg-emerald-950/20'
-                            : 'border-emerald-500/25 hover:border-emerald-500/60 hover:bg-emerald-950/20'
+                            ? 'border-primary/70 bg-primary/[0.06]'
+                            : 'border-border hover:border-primary/50 hover:bg-primary/[0.04]'
                         }`}
                       >
                         <div>
-                          <div className="text-xs font-accent uppercase tracking-wide text-foreground font-bold mb-1.5 group-hover:text-emerald-400 transition-colors">
+                          <div className="text-xs font-accent uppercase tracking-wide text-foreground font-bold mb-1.5 group-hover:text-primary-text transition-colors">
                             {pkg.title}
                           </div>
                           <p className="text-xs text-muted-foreground font-body leading-relaxed">{pkg.desc}</p>
                         </div>
-                        <div className="mt-3 text-xs font-mono text-emerald-400 font-semibold flex items-center justify-between border-t border-border/40 pt-2">
+                        <div className="mt-3 text-xs font-mono text-primary-text font-semibold flex items-center justify-between border-t border-border/40 pt-2">
                           <span>48h DFM</span>
                           <span>Express Ship</span>
                         </div>
@@ -479,7 +481,7 @@ export default function UnifiedRFQForm() {
                 </div>
 
                 <div className="space-y-2">
-                  {fieldLabel('What are you manufacturing?', true)}
+                  {fieldLabel('What are you manufacturing?', true, 'unified-category')}
                   <select
                     id="unified-category"
                     value={category}
@@ -487,6 +489,7 @@ export default function UnifiedRFQForm() {
                       setCategory(e.target.value);
                       clearError('category');
                     }}
+                    {...ariaFor('category')}
                     className={`w-full rounded-md bg-card border px-3 py-2.5 text-sm text-foreground ${errors.category ? 'border-destructive' : 'border-border'}`}
                   >
                     <option value="" disabled>
@@ -499,6 +502,12 @@ export default function UnifiedRFQForm() {
                     ))}
                   </select>
                   {fieldError('category')}
+                  <p className="text-xs text-muted-foreground font-body">
+                    5-axis CNC machining and investment casting run at our verified bases in
+                    Shanghai. PCBA, metal additive and composites jobs run through partner
+                    facilities in the wider sourcing network; we name the facility in your
+                    quote before you commit.
+                  </p>
                 </div>
 
                 <div className="space-y-2">
@@ -514,15 +523,16 @@ export default function UnifiedRFQForm() {
                   />
                   {fieldError('cadFiles')}
                   <p className="text-xs text-muted-foreground font-body">
-                    Inquiry ID: <span className="font-mono">{inquiryId}</span>
+                    Your RFQ tracking token is issued when you submit at the final step.
                   </p>
                 </div>
 
                 <div className="grid gap-6 sm:grid-cols-2">
                   <div className="space-y-2">
-                    {fieldLabel('Institution / team', true)}
+                    {fieldLabel('Institution / team', true, 'unified-institution')}
                     <Input
                       id="unified-institution"
+                      {...ariaFor('institution')}
                       value={institution}
                       onChange={(e) => {
                         setInstitution(e.target.value);
@@ -534,9 +544,10 @@ export default function UnifiedRFQForm() {
                     {fieldError('institution')}
                   </div>
                   <div className="space-y-2">
-                    {fieldLabel('Email', true)}
+                    {fieldLabel('Email', true, 'unified-email')}
                     <Input
                       id="unified-email"
+                      {...ariaFor('email')}
                       type="email"
                       value={email}
                       onChange={(e) => {
@@ -552,7 +563,7 @@ export default function UnifiedRFQForm() {
                 </div>
 
                 <div className="space-y-2">
-                  {fieldLabel('Target deadline (optional)')}
+                  {fieldLabel('Target deadline (optional)', false, 'unified-deadline')}
                   <Input
                     id="unified-deadline"
                     type="date"
@@ -568,9 +579,10 @@ export default function UnifiedRFQForm() {
               <div className="space-y-6">
                 <div className="grid gap-6 sm:grid-cols-2">
                   <div className="space-y-2">
-                    {fieldLabel('Project title', true)}
+                    {fieldLabel('Project title', true, 'unified-title')}
                     <Input
                       id="unified-title"
+                      {...ariaFor('projectTitle')}
                       value={projectTitle}
                       onChange={(e) => {
                         setProjectTitle(e.target.value);
@@ -582,9 +594,10 @@ export default function UnifiedRFQForm() {
                     {fieldError('projectTitle')}
                   </div>
                   <div className="space-y-2">
-                    {fieldLabel('Contact person', true)}
+                    {fieldLabel('Contact person', true, 'unified-contact')}
                     <Input
                       id="unified-contact"
+                      {...ariaFor('contactPerson')}
                       value={contactPerson}
                       onChange={(e) => {
                         setContactPerson(e.target.value);
@@ -596,9 +609,10 @@ export default function UnifiedRFQForm() {
                     {fieldError('contactPerson')}
                   </div>
                   <div className="space-y-2">
-                    {fieldLabel('WhatsApp number (E.164)', true)}
+                    {fieldLabel('WhatsApp number (E.164)', true, 'unified-whatsapp')}
                     <Input
                       id="unified-whatsapp"
+                      {...ariaFor('whatsapp')}
                       value={whatsapp}
                       onChange={(e) => {
                         setWhatsapp(e.target.value);
@@ -610,7 +624,7 @@ export default function UnifiedRFQForm() {
                     {fieldError('whatsapp')}
                   </div>
                   <div className="space-y-2">
-                    {fieldLabel('Required quantity (optional)')}
+                    {fieldLabel('Required quantity (optional)', false, 'unified-quantity')}
                     <Input
                       id="unified-quantity"
                       value={quantity}
@@ -620,9 +634,10 @@ export default function UnifiedRFQForm() {
                     />
                   </div>
                   <div className="space-y-2">
-                    {fieldLabel('Material specification', true)}
+                    {fieldLabel('Material specification', true, 'unified-material')}
                     <Input
                       id="unified-material"
+                      {...ariaFor('materialSpec')}
                       value={materialSpec}
                       onChange={(e) => {
                         setMaterialSpec(e.target.value);
@@ -634,9 +649,10 @@ export default function UnifiedRFQForm() {
                     {fieldError('materialSpec')}
                   </div>
                   <div className="space-y-2">
-                    {fieldLabel('Target tolerance', true)}
+                    {fieldLabel('Target tolerance', true, 'unified-tolerance')}
                     <Input
                       id="unified-tolerance"
+                      {...ariaFor('targetTolerance')}
                       value={targetTolerance}
                       onChange={(e) => {
                         setTargetTolerance(e.target.value);
@@ -649,7 +665,7 @@ export default function UnifiedRFQForm() {
                   </div>
                 </div>
                 <div className="space-y-2">
-                  {fieldLabel('Critical tolerances & engineering notes (optional)')}
+                  {fieldLabel('Critical tolerances & engineering notes (optional)', false, 'unified-notes')}
                   <Textarea
                     id="unified-notes"
                     value={engineeringNotes}
@@ -664,7 +680,7 @@ export default function UnifiedRFQForm() {
 
             {step === 3 && (
               <div className="space-y-6">
-                <div className="p-4 rounded-xl bg-primary/10 border border-primary/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-accent uppercase tracking-wider text-primary">
+                <div className="p-4 rounded-xl bg-primary/10 border border-primary/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-accent uppercase tracking-wider text-primary-text">
                   <div className="flex items-center gap-2 font-semibold">
                     <Shield className="w-4 h-4 text-primary flex-shrink-0" />
                     <span>Strict IP Protection &amp; Confidentiality Guarantee</span>
@@ -679,9 +695,10 @@ export default function UnifiedRFQForm() {
 
                 <div className="grid gap-6 sm:grid-cols-2">
                   <div className="space-y-2">
-                    {fieldLabel('Full name', true)}
+                    {fieldLabel('Full name', true, 'unified-fullname')}
                     <Input
                       id="unified-fullname"
+                      {...ariaFor('fullName')}
                       value={fullName}
                       onChange={(e) => {
                         setFullName(e.target.value);
@@ -693,7 +710,7 @@ export default function UnifiedRFQForm() {
                     {fieldError('fullName')}
                   </div>
                   <div className="space-y-2">
-                    {fieldLabel('SEDS / chapter affiliation', true)}
+                    {fieldLabel('SEDS / chapter affiliation', true, 'unified-affiliation')}
                     <select
                       id="unified-affiliation"
                       value={affiliation}
@@ -701,6 +718,7 @@ export default function UnifiedRFQForm() {
                         setAffiliation(e.target.value);
                         clearError('affiliation');
                       }}
+                      {...ariaFor('affiliation')}
                       className={`w-full rounded-md bg-card border px-3 py-2.5 text-sm text-foreground ${errors.affiliation ? 'border-destructive' : 'border-border'}`}
                     >
                       <option value="" disabled>
@@ -719,6 +737,7 @@ export default function UnifiedRFQForm() {
                 <div>
                   <div className="flex items-start gap-3 p-4 rounded-xl bg-accent/10 border border-accent/25">
                     <Checkbox
+                      {...ariaFor('ndaAgreed')}
                       id="unified-nda"
                       checked={ndaAgreed}
                       onCheckedChange={(checked) => {
@@ -737,7 +756,7 @@ export default function UnifiedRFQForm() {
                         strict confidentiality and non-disclosure obligations.
                       </p>
                       <p className="text-xs text-muted-foreground font-body leading-relaxed pt-1 border-t border-accent/20">
-                        <span className="text-primary font-bold">Export Control Classification:</span> All components
+                        <span className="text-primary-text font-bold">Export Control Classification:</span> All components
                         sourced through the SEDS Sourcing Bridge are strictly classified as commercial academic
                         research prototypes, ground support equipment (GSE), and structural mockups under EAR99 /
                         Civil Dual-Use classifications. We do not manufacture ITAR-restricted or munitions list hardware.

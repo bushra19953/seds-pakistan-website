@@ -212,7 +212,7 @@ export default function CadDropzone({ inquiryId, university, onFilesChange, disa
           Drag and drop CAD packages here, or click to browse
         </p>
         <p className="text-muted-foreground text-xs font-body">
-          Accepted formats: {ACCEPTED_EXTS.join(', ')}. Maximum 100MB per file. Uploads go directly to the secure CAD vault.
+          Accepted formats: {ACCEPTED_EXTS.join(', ')}. Maximum 100MB per file. Uploads go directly to the secure CAD vault. IGES models or spreadsheet BOMs? Zip them into your CAD package and they travel with it.
         </p>
       </div>
 

@@ -16,8 +16,8 @@ export default function SourcingHero() {
             <span>SEDS SOURCING BRIDGE</span>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-accent/30 bg-accent/10 text-accent text-xs font-accent tracking-wider uppercase">
-            <Award className="w-3.5 h-3.5" />
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-accent/30 bg-accent/10 text-accent-text text-xs font-accent tracking-wider uppercase">
+            <Award className="w-3.5 h-3.5 text-accent" />
             <span>SJTU Fellow Coordinated</span>
           </div>
         </div>
@@ -33,19 +33,19 @@ export default function SourcingHero() {
 
         {/* Sub-headline: the 3-step value */}
         <p className="text-base sm:text-lg lg:text-xl text-muted-foreground max-w-3xl leading-relaxed mb-4 font-body">
-          Send your CAD/BOM, receive DFM feedback and a benchmark quote, then we
-          manufacture, inspect, and ship your hardware.
+          Send your CAD/BOM, receive a free 48-hour DFM review and a benchmark
+          quote, then we manufacture, inspect, and ship your hardware.
         </p>
 
         {/* Capability strip */}
         <p className="text-xs sm:text-sm font-accent uppercase tracking-widest text-foreground/70 mb-10">
-          48-Hour DFM Review <span className="text-primary-text mx-1">·</span> 5-Axis CNC{' '}
+          Free 48-Hour DFM Review <span className="text-primary-text mx-1">·</span> 5-Axis CNC{' '}
           <span className="text-primary-text mx-1">·</span> PCBA <span className="text-primary-text mx-1">·</span>{' '}
           First-Article Inspection
         </p>
 
         {/* CTAs */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 mb-14">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 mb-6">
           <a
             href="#intake-form"
             className="bg-primary hover:bg-primary/90 text-primary-foreground font-accent tracking-widest uppercase font-semibold px-6 sm:px-8 py-4 text-xs sm:text-sm rounded-lg shadow-xl shadow-primary/20 border border-primary/40 transition-all cursor-pointer flex items-center justify-center gap-2 group text-center whitespace-normal leading-snug hover:text-glow pulse-glow"
@@ -62,13 +62,36 @@ export default function SourcingHero() {
           </a>
         </div>
 
+        {/* Trust strip: verified proof only, no invented claims */}
+        <div className="mb-8 rounded-lg border border-border/50 bg-card/40 px-4 py-3.5 backdrop-blur-sm">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <span className="font-accent text-[11px] uppercase tracking-widest text-foreground/80">
+              2 facilities verified <span className="text-primary-text mx-1">·</span> Sep 2026
+            </span>
+            <span className="font-accent text-[11px] uppercase tracking-widest text-foreground/80">
+              Six-point verification
+            </span>
+            <span className="font-accent text-[11px] uppercase tracking-widest text-foreground/80">
+              NDA before you upload
+            </span>
+            <span className="font-accent text-[11px] uppercase tracking-widest text-foreground/80">
+              Nothing is manufactured without your approval
+            </span>
+          </div>
+          <p className="mt-2.5 border-t border-border/30 pt-2.5 font-body text-[11px] leading-relaxed text-muted-foreground">
+            Verified Sep 2026: Shanghai Chijiang Precision Machinery · Guanghu
+            Investment Casting. In verification: Shanghai Titanium Memory Tech
+            (TiyiTech)
+          </p>
+        </div>
+
         {/* Pilot packages teaser: surface the low-commitment entry point from the hero */}
         <a
           href="#pilot-packages"
-          className="group mb-10 inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.07] px-4 py-3 text-sm transition-colors hover:border-emerald-400/60 hover:bg-emerald-500/[0.12]"
+          className="group mb-10 inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-primary/30 bg-primary/[0.07] px-4 py-3 text-sm transition-colors hover:border-primary/60 hover:bg-primary/[0.12]"
         >
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-accent font-bold uppercase tracking-widest text-emerald-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-accent font-bold uppercase tracking-widest text-primary-text">
+            <span className="w-1.5 h-1.5 rounded-full bg-primary" />
             Start Small
           </span>
           <span className="font-body text-muted-foreground">
@@ -78,7 +101,7 @@ export default function SourcingHero() {
             </span>{' '}
             and benchmark our quality.
           </span>
-          <ArrowRight className="w-4 h-4 text-emerald-400 group-hover:translate-x-1 transition-transform" />
+          <ArrowRight className="w-4 h-4 text-primary-text group-hover:translate-x-1 transition-transform" />
         </a>
 
         {/* Operational Corridor Footer Note */}

@@ -17,7 +17,7 @@ export default function ArbitrageGrid() {
       bottleneck: '10 to 14 weeks of queue time at university and local job shops, often missing launch deadlines.',
       resolution: 'Parts machined in 10 to 14 days, then shipped express to your lab.',
       metric: '10-14 Day Turnaround',
-      metricColor: 'text-accent border-accent/30 bg-accent/10',
+      metricColor: 'text-accent-text border-accent/30 bg-accent/10',
     },
     {
       dimension: 'Trust & Oversight',
@@ -31,9 +31,9 @@ export default function ArbitrageGrid() {
       dimension: 'Aerospace Electronics QC',
       icon: Cpu,
       bottleneck: 'Risky components, hand-soldered joints, and uninspected BGA soldering on student-built boards.',
-      resolution: 'Automated assembly lines with genuine components and X-ray inspection on every board.',
-      metric: 'X-Ray Inspected',
-      metricColor: 'text-accent border-accent/30 bg-accent/10',
+      resolution: 'Turnkey PCBA is available through the wider sourcing network on request, with X-ray inspection available.',
+      metric: 'Via Network Partners',
+      metricColor: 'text-accent-text border-accent/30 bg-accent/10',
     },
   ];
 
@@ -48,7 +48,7 @@ export default function ArbitrageGrid() {
           <h2 className="text-4xl sm:text-6xl font-headline tracking-wide text-foreground uppercase text-glow mb-4">
             Direct Factory Pricing, With Engineering Oversight
           </h2>
-          <p className="text-muted-foreground font-body text-base sm:text-lg text-justify max-w-2xl mx-auto">
+          <p className="text-muted-foreground font-body text-base sm:text-lg max-w-2xl mx-auto">
             Our team in Shanghai coordinates manufacturing for collegiate rocketry and CubeSat teams, so you get factory pricing without navigating the supply chain yourself.
           </p>
         </div>
@@ -83,7 +83,7 @@ export default function ArbitrageGrid() {
                     <AlertCircle className="w-4 h-4 text-destructive-text flex-shrink-0" />
                     <span>The Usual Problem</span>
                   </div>
-                  <p className="text-xs sm:text-sm text-muted-foreground font-body leading-relaxed text-justify">
+                  <p className="text-sm text-muted-foreground font-body leading-relaxed">
                     {item.bottleneck}
                   </p>
                 </div>
@@ -94,7 +94,7 @@ export default function ArbitrageGrid() {
                     <CheckCircle2 className="w-4 h-4 text-primary-text flex-shrink-0" />
                     <span>What We Do Instead</span>
                   </div>
-                  <p className="text-xs sm:text-sm text-foreground font-body leading-relaxed text-justify">
+                  <p className="text-sm text-foreground font-body leading-relaxed">
                     {item.resolution}
                   </p>
                 </div>

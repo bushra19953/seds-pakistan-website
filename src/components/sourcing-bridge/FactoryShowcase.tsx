@@ -30,7 +30,7 @@ export default function FactoryShowcase() {
         'Titanium components',
       ],
       badge: 'Verified · Sep 2026',
-      badgeColor: 'text-primary border-primary/30 bg-primary/10',
+      badgeColor: 'text-primary-text border-primary/30 bg-primary/10',
       icon: Cog,
     },
     {
@@ -53,7 +53,7 @@ export default function FactoryShowcase() {
         'Complex thin-walled airframe structures',
       ],
       badge: 'Verified · Sep 2026',
-      badgeColor: 'text-accent border-accent/30 bg-accent/10',
+      badgeColor: 'text-accent-text border-accent/30 bg-accent/10',
       icon: Flame,
     },
     {
@@ -91,13 +91,13 @@ export default function FactoryShowcase() {
       <div className="container mx-auto px-4 md:px-6 max-w-6xl">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-14">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-xs font-accent tracking-widest uppercase mb-4 shadow-sm">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary-text text-xs font-accent tracking-widest uppercase mb-4 shadow-sm">
             Manufacturing Bases
           </div>
           <h2 className="text-4xl sm:text-6xl font-headline tracking-wide text-foreground uppercase text-glow mb-4">
             Factory Floor &amp; Machine Showcase
           </h2>
-          <p className="text-muted-foreground font-body text-base sm:text-lg text-justify max-w-2xl mx-auto">
+          <p className="text-muted-foreground font-body text-base sm:text-lg max-w-2xl mx-auto">
             The bases in this showcase are the same facilities named in the Verified Facilities register below. Each one was walked and audited by the SEDS network; a base still completing verification is marked In Verification, not Verified.
           </p>
         </div>
@@ -106,9 +106,10 @@ export default function FactoryShowcase() {
         <div className="flex flex-wrap items-center justify-center gap-2.5 mb-14">
           <button
             onClick={() => setActiveTab('all')}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-accent uppercase tracking-wider transition-all cursor-pointer ${
+            aria-pressed={activeTab === 'all'}
+            className={`px-4 py-2.5 rounded-lg text-xs sm:text-sm font-accent uppercase tracking-wider transition-all cursor-pointer ${
               activeTab === 'all'
-                ? 'bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 border border-primary/40 pulse-glow'
+                ? 'bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 border border-primary/40'
                 : 'bg-card/70 text-muted-foreground hover:text-foreground border border-accent/20'
             }`}
           >
@@ -116,9 +117,10 @@ export default function FactoryShowcase() {
           </button>
           <button
             onClick={() => setActiveTab('cnc')}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-accent uppercase tracking-wider transition-all cursor-pointer ${
+            aria-pressed={activeTab === 'cnc'}
+            className={`px-4 py-2.5 rounded-lg text-xs sm:text-sm font-accent uppercase tracking-wider transition-all cursor-pointer ${
               activeTab === 'cnc'
-                ? 'bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 border border-primary/40 pulse-glow'
+                ? 'bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 border border-primary/40'
                 : 'bg-card/70 text-muted-foreground hover:text-foreground border border-accent/20'
             }`}
           >
@@ -126,9 +128,10 @@ export default function FactoryShowcase() {
           </button>
           <button
             onClick={() => setActiveTab('casting')}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-accent uppercase tracking-wider transition-all cursor-pointer ${
+            aria-pressed={activeTab === 'casting'}
+            className={`px-4 py-2.5 rounded-lg text-xs sm:text-sm font-accent uppercase tracking-wider transition-all cursor-pointer ${
               activeTab === 'casting'
-                ? 'bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 border border-primary/40 pulse-glow'
+                ? 'bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 border border-primary/40'
                 : 'bg-card/70 text-muted-foreground hover:text-foreground border border-accent/20'
             }`}
           >
@@ -136,9 +139,10 @@ export default function FactoryShowcase() {
           </button>
           <button
             onClick={() => setActiveTab('sma')}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-accent uppercase tracking-wider transition-all cursor-pointer ${
+            aria-pressed={activeTab === 'sma'}
+            className={`px-4 py-2.5 rounded-lg text-xs sm:text-sm font-accent uppercase tracking-wider transition-all cursor-pointer ${
               activeTab === 'sma'
-                ? 'bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 border border-primary/40 pulse-glow'
+                ? 'bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 border border-primary/40'
                 : 'bg-card/70 text-muted-foreground hover:text-foreground border border-accent/20'
             }`}
           >
@@ -178,15 +182,15 @@ export default function FactoryShowcase() {
                 <div className="p-6 space-y-5 text-sm">
                   {/* Machinery */}
                   <div>
-                    <div className="flex items-center gap-1.5 text-xs font-accent text-primary uppercase tracking-wider mb-2 font-semibold">
+                    <div className="flex items-center gap-1.5 text-xs font-accent text-primary-text uppercase tracking-wider mb-2 font-semibold">
                       <Cog className="w-3.5 h-3.5 text-primary" />
                       <span>Equipment</span>
                     </div>
-                    <p className="text-muted-foreground text-xs font-body mb-2">
+                    <p className="text-muted-foreground text-sm font-body mb-2">
                       {facility.machinerySummary}
                     </p>
                     <details className="text-xs font-body">
-                      <summary className="cursor-pointer text-primary hover:text-primary/80 font-accent uppercase tracking-wider text-xs">
+                      <summary className="cursor-pointer text-primary-text hover:text-primary/80 font-accent uppercase tracking-wider text-xs">
                         Technical details
                       </summary>
                       <ul className="space-y-1.5 text-muted-foreground mt-2">
@@ -202,7 +206,7 @@ export default function FactoryShowcase() {
 
                   {/* Tolerances */}
                   <div className="p-3.5 rounded-xl bg-accent/10 border border-accent/25">
-                    <div className="flex items-center gap-1.5 text-xs font-accent text-accent uppercase tracking-wider mb-1 font-bold">
+                    <div className="flex items-center gap-1.5 text-xs font-accent text-accent-text uppercase tracking-wider mb-1 font-bold">
                       <Gauge className="w-3.5 h-3.5" />
                       <span>Tolerances &amp; Standards</span>
                     </div>
@@ -213,7 +217,7 @@ export default function FactoryShowcase() {
 
                   {/* Materials */}
                   <div>
-                    <div className="flex items-center gap-1.5 text-xs font-accent text-primary uppercase tracking-wider mb-2 font-semibold">
+                    <div className="flex items-center gap-1.5 text-xs font-accent text-primary-text uppercase tracking-wider mb-2 font-semibold">
                       <Layers className="w-3.5 h-3.5 text-primary" />
                       <span>Materials</span>
                     </div>
@@ -231,11 +235,11 @@ export default function FactoryShowcase() {
 
                   {/* Components */}
                   <div>
-                    <div className="flex items-center gap-1.5 text-xs font-accent text-primary uppercase tracking-wider mb-2 font-semibold">
+                    <div className="flex items-center gap-1.5 text-xs font-accent text-primary-text uppercase tracking-wider mb-2 font-semibold">
                       <Box className="w-3.5 h-3.5 text-primary" />
                       <span>Typical Target Components</span>
                     </div>
-                    <ul className="space-y-1 text-xs text-muted-foreground font-body">
+                    <ul className="space-y-1 text-sm text-muted-foreground font-body">
                       {facility.components.map((comp, i) => (
                         <li key={i} className="flex items-center gap-1.5">
                           <CheckCircle className="w-3.5 h-3.5 text-primary flex-shrink-0" />

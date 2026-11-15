@@ -135,7 +135,7 @@ export const metadata: Metadata = {
 
 export default function SourcingBridgePage() {
   return (
-    <main className="min-h-screen bg-background text-foreground flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+    <main className="min-h-screen bg-background text-foreground flex flex-col selection:bg-primary/30 selection:text-foreground">
       {/* 1. Top Notification Bar (Pure Server Component) */}
       <NotificationBanner />
 

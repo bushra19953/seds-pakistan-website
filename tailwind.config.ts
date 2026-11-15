@@ -28,6 +28,7 @@ export default {
         'seds-black': '#0B0C10',
         'primary-text': "hsl(var(--primary-text))",
         'destructive-text': "hsl(var(--destructive-text))",
+        'accent-text': "hsl(var(--accent-text))",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

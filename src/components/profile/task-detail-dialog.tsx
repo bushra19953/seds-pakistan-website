@@ -141,7 +141,12 @@ const safeDateParse = (d: any) => {
             if (typeof d.seconds === 'number') return new Date(d.seconds * 1000);
             if (typeof d._seconds === 'number') return new Date(d._seconds * 1000); // Admin SDK serialized Timestamp
         }
-        return new Date(d);
+        // Validate the fallthrough: an unparseable value (e.g. an empty
+        // object) must yield null, never an Invalid Date — date-fns
+        // format() throws on Invalid Date and crashed the whole page
+        // (2026-11-23, malformed acceptedAt).
+        const nd = new Date(d);
+        return isNaN(nd.getTime()) ? null : nd;
     } catch { return null; }
 };
 

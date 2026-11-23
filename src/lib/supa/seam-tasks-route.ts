@@ -636,6 +636,16 @@ export function sanitizeForMirror(value: any): any {
     if (Array.isArray(value)) {
       return value.map((v) => sanitizeForMirror(v)).filter((v) => v !== undefined);
     }
+    // Admin SDK FieldValue transforms (ServerTimestampTransform & co.)
+    // are class instances with no own enumerable keys and no toDate;
+    // recursing into one produced an empty {} in the mirror (the
+    // 2026-11-23 acceptedAt poisoning that crashed task pages). A
+    // transform has no jsonb form: drop it. Genuinely empty PLAIN
+    // objects still pass through untouched.
+    if (Object.keys(value).length === 0) {
+      const proto = Object.getPrototypeOf(value);
+      if (proto !== Object.prototype && proto !== null) return undefined;
+    }
     const out: Record<string, any> = {};
     for (const [k, v] of Object.entries(value)) {
       const sv = sanitizeForMirror(v);

@@ -254,4 +254,31 @@ describe('sanitizeForMirror', () => {
       })
     ).toEqual({ a: 1, d: [2] });
   });
+
+  // Regression (2026-11-23): the _methodName fakes above are NOT what the
+  // Admin SDK produces. Real FieldValue sentinels are transform class
+  // instances with no _methodName and no own enumerable keys; the
+  // sanitizer used to recurse into one and emit {}, which poisoned the
+  // mirror (acceptedAt: {}) and crashed the assignee's task page. These
+  // tests pin the behaviour against the REAL SDK objects so an SDK
+  // shape change screams here instead of in production.
+  it('drops real Admin SDK transforms instead of emitting {}', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const admin = require('firebase-admin');
+    const st = admin.firestore.FieldValue.serverTimestamp();
+    const del = admin.firestore.FieldValue.delete();
+    expect(sanitizeForMirror({ acceptedAt: st })).toEqual({});
+    expect(sanitizeForMirror({ f: del })).toEqual({});
+    expect(sanitizeForMirror({ nested: { acceptedAt: st } })).toEqual({ nested: {} });
+    expect(sanitizeForMirror({ list: [st, 2] })).toEqual({ list: [2] });
+  });
+
+  it('still converts real Admin Timestamps and keeps plain empty objects', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const admin = require('firebase-admin');
+    const ts = admin.firestore.Timestamp.fromMillis(1795439619000);
+    const out = sanitizeForMirror({ at: ts, emptyMap: {} });
+    expect(typeof out.at).toBe('string');
+    expect(out.emptyMap).toEqual({});
+  });
 });

@@ -62,6 +62,33 @@ import {
  * could be read from either store.
  */
 /**
+ * Classify a FieldValue sentinel. The installed @google-cloud/firestore
+ * represents Admin SDK sentinels as transform class instances
+ * (ServerTimestampTransform, DeleteTransform, ...) that carry NO
+ * `_methodName` property and no own enumerable keys — the legacy
+ * `_methodName` check never matches them. That miss is the root cause
+ * of the 2026-11-23 mirror poisoning: a serverTimestamp sentinel was
+ * copied into a locally built mirror doc and sanitizeForMirror turned
+ * it into {}, so the assignee's task page crashed on the empty
+ * acceptedAt. Web-SDK/fake sentinels carrying `_methodName` are still
+ * honoured for compatibility.
+ */
+function fieldValueKind(value: any): 'serverTimestamp' | 'delete' | 'other' | null {
+  if (!value || typeof value !== 'object') return null;
+  const method = (value as any)._methodName;
+  if (typeof method === 'string') {
+    if (method.includes('serverTimestamp')) return 'serverTimestamp';
+    if (method.includes('delete')) return 'delete';
+    return 'other';
+  }
+  const ctor = (value as any).constructor?.name;
+  if (ctor === 'ServerTimestampTransform') return 'serverTimestamp';
+  if (ctor === 'DeleteTransform') return 'delete';
+  if (typeof ctor === 'string' && ctor.endsWith('Transform')) return 'other';
+  return null;
+}
+
+/**
  * Merge a Firestore update payload into a doc image IN MEMORY, for
  * the payload mirrors: the result must equal what a post-commit
  * re-read would return. FieldValue.delete() sentinels remove the
@@ -73,7 +100,7 @@ import {
 function mergeHeldDoc(before: Record<string, any> | null | undefined, updates: Record<string, any>): Record<string, any> {
   const out: Record<string, any> = { ...(before || {}) };
   for (const [key, value] of Object.entries(updates || {})) {
-    if (value && typeof value === 'object' && (value as any)._methodName === 'delete') {
+    if (fieldValueKind(value) === 'delete') {
       delete out[key];
     } else {
       out[key] = value;
@@ -1692,8 +1719,17 @@ function buildPostAcceptanceTaskDoc(
     acceptanceBy: { ...((task as any).acceptanceBy || {}) },
   };
   for (const [key, raw] of Object.entries(updateData)) {
-    const value =
-      raw && typeof raw === 'object' && (raw as any)._methodName === 'serverTimestamp' ? now : raw;
+    const kind = fieldValueKind(raw);
+    if (kind === 'delete') {
+      if (!key.startsWith('acceptanceBy.')) delete out[key];
+      continue;
+    }
+    // serverTimestamp sentinels resolve to the write instant; any other
+    // FieldValue transform has no local-doc form, so the pre-update
+    // value stands (sanitizeForMirror drops transforms rather than
+    // emitting them).
+    if (kind === 'other') continue;
+    const value = kind === 'serverTimestamp' ? now : raw;
     if (key.startsWith('acceptanceBy.')) {
       const rest = key.slice('acceptanceBy.'.length);
       const dot = rest.lastIndexOf('.');

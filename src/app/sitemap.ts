@@ -3,11 +3,13 @@ import { getPublishedBlogSitemapEntries } from '@/lib/server/blog-server';
 
 const BASE = 'https://sedspakistan.live';
 
-// Pin this route to build-time generation: without the pin, the blog
-// lookup below would turn every crawler hit into a fresh function run.
-// The sitemap is generated once per deploy (revalidate = false), so a
-// post published after a deploy joins the sitemap at the next deploy.
-export const revalidate = false;
+// ISR, regenerated at most once an hour at runtime: a build-time-only
+// sitemap (revalidate = false) shipped with zero blog entries when the
+// build sandbox could not reach the blog store, and a post published
+// after a deploy would wait for the next deploy to be listed. Hourly
+// regeneration keeps crawler hits served from cache while the blog
+// lookup runs where the data actually lives.
+export const revalidate = 3600;
 
 // Static public routes worth indexing.
 const STATIC_ROUTES = [

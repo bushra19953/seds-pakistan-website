@@ -105,6 +105,33 @@ export async function getRelatedBlogs(blog: EmorationalBlogPost): Promise<Relate
         });
       }
       if (related.length > 0) return related;
+      // The viewed post is the only one in its category (the common
+      // case today: categories are near-unique per post). Fill the
+      // rail with the newest published posts from the same Supabase
+      // read path, so the page still carries internal links. The
+      // Firestore computation below cannot be relied on for this:
+      // where the Admin SDK is not initialised it returns [] before
+      // its own latest-posts fallback can run.
+      const latestRows = await supaListBlogs({
+        where: [['status', '==', 'published']],
+        orderBy: { field: 'publishedAt', direction: 'desc' },
+        limit: 8,
+      });
+      const latest: RelatedBlogItem[] = [];
+      for (const row of latestRows) {
+        if (latest.length >= 4) break;
+        if (row.id === blog.id) continue;
+        const rd = supaDocData(row);
+        if (rd.deleted) continue;
+        latest.push({
+          id: row.id,
+          title: rd.title || 'Untitled',
+          slug: rd.slug || '',
+          thumbnailUrl: rd.thumbnailUrl || null,
+          publishedAt: serializeBlogDate(rd.publishedAt),
+        });
+      }
+      if (latest.length > 0) return latest;
       // HOTFIX (fix/supa-read-fallback): an empty Supabase result
       // here is the same silent where-clause failure as the list
       // route — fall through to the Firestore computation below.

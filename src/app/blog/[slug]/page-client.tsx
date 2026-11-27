@@ -317,14 +317,14 @@ export default function BlogSlugPageClient({
 
   const nextPost = Array.isArray(related) && related.length > 0 ? related[0] : null;
 
-  // Article structured data. This component is server-rendered into the
+  // BlogPosting structured data. This component is server-rendered into the
   // page's first HTML (the server page cannot add siblings next to it:
   // the related-wiring test pins its returned tree), so the JSON-LD
   // ships in the initial document like a server injection.
   const canonicalUrl = `https://sedspakistan.live/blog/${blog.slug || blog.id}`;
   const articleJsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'Article',
+    '@type': 'BlogPosting',
     headline: blog.title,
     description: blog.summary || undefined,
     image: [thumbnail || 'https://sedspakistan.live/images/og-image.jpg'],

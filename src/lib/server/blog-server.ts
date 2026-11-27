@@ -158,9 +158,95 @@ export async function getRelatedBlogs(blog: EmorationalBlogPost): Promise<Relate
       });
     }
 
+    // Internal-linking fallback: a post whose category has no other
+    // published posts (the common case today) used to render with zero
+    // links to other posts. Fill the rail with the newest published
+    // posts instead, so every post page carries internal links.
+    if (related.length === 0) {
+      try {
+        const lq = db
+          .collection('blogs')
+          .where('status', '==', 'published')
+          .orderBy('publishedAt', 'desc')
+          .limit(8);
+        const lSnap = await lq.get();
+        lSnap.forEach((d) => {
+          if (related.length >= 4) return;
+          if (d.id === blog.id) return;
+          const rd = d.data() as any;
+          if (rd.deleted) return;
+          related.push(toItem(d.id, rd));
+        });
+      } catch (e: any) {
+        console.warn('[getRelatedBlogs] latest-posts fallback failed:', e?.message || e);
+      }
+    }
+
     return related;
   } catch (error) {
     console.error('[getRelatedBlogs] error:', error);
+    return [];
+  }
+}
+
+export interface SitemapBlogEntry {
+  slug: string;
+  lastModified: string | null;
+}
+
+// Published posts for the sitemap. The sitemap used to list only the
+// static routes, so Google never saw a post URL from it. Supabase path
+// first (zero Firestore reads when the blog surface is on), Firestore
+// fallback with the same public-visibility rule as the slug page.
+// Never throws: the sitemap degrades to the static routes alone.
+export async function getPublishedBlogSitemapEntries(): Promise<SitemapBlogEntry[]> {
+  if (blogSupaEnabled()) {
+    try {
+      const rows = await supaListBlogs({
+        where: [['status', '==', 'published']],
+        orderBy: { field: 'publishedAt', direction: 'desc' },
+        limit: 500,
+      });
+      const entries: SitemapBlogEntry[] = [];
+      for (const row of rows) {
+        const rd = supaDocData(row);
+        if (rd.deleted) continue;
+        const slug = rd.slug || row.id;
+        if (!slug) continue;
+        entries.push({
+          slug,
+          lastModified: serializeBlogDate(rd.updatedAt) || serializeBlogDate(rd.publishedAt),
+        });
+      }
+      if (entries.length > 0) return entries;
+      console.warn('[sitemap] Supabase returned no published blogs; falling back to Firestore');
+    } catch (e: any) {
+      console.error('[sitemap] Supabase blog list failed, falling back to Firestore:', e?.message || e);
+    }
+  }
+  try {
+    if (!ensureAdminInitialized()) return [];
+    const db = getDb();
+    if (!db) return [];
+    const snap = await db
+      .collection('blogs')
+      .where('status', '==', 'published')
+      .limit(500)
+      .get();
+    const entries: SitemapBlogEntry[] = [];
+    snap.forEach((d) => {
+      const rd = d.data() as any;
+      if (rd.deleted) return;
+      const slug = rd.slug || d.id;
+      if (!slug) return;
+      entries.push({
+        slug,
+        lastModified: serializeBlogDate(rd.updatedAt) || serializeBlogDate(rd.publishedAt),
+      });
+    });
+    return entries;
+  } catch (e: any) {
+    console.error('[sitemap] Firestore blog list failed:', e?.message || e);
     return [];
   }
 }

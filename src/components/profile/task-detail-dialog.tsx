@@ -708,6 +708,13 @@ export function TaskDetailDialog({ task, open, onOpenChange, onTaskUpdated, isMa
                         </div>
                         <Progress value={progress} className="h-1.5 bg-muted" />
                     </div>
+
+                    {isAssignee && !displayTask.orchestration && displayTask.status !== 'completed' && (
+                        <Button onClick={() => setShowDelegateDialog(true)} className="mt-5 w-full h-14 bg-gradient-to-r from-amber-500 to-orange-500 text-black hover:from-amber-400 hover:to-orange-400 font-black uppercase tracking-widest text-sm rounded-2xl shadow-lg shadow-orange-950/30">
+                            <ArrowRightLeft className="h-5 w-5 mr-2" /> Delegate This Mission
+                            <span className="ml-2 normal-case tracking-normal font-bold text-black/70 text-xs hidden sm:inline">Break it into steps for your team, one click</span>
+                        </Button>
+                    )}
                 </div>
 
                 {/* Tabs */}
@@ -854,8 +861,8 @@ export function TaskDetailDialog({ task, open, onOpenChange, onTaskUpdated, isMa
                                         <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground flex items-center gap-2"><FileText className="h-4 w-4 text-primary" /> Mission Briefing</h3>
                                         <div className="flex gap-2">
                                             {isAssignee && !displayTask.orchestration && displayTask.status !== 'completed' && (
-                                                <Button variant="outline" size="sm" className="h-9 text-[10px] border-amber-500 text-amber-500 hover:bg-amber-500/10 font-bold" onClick={() => setShowDelegateDialog(true)}>
-                                                    <ArrowRightLeft className="h-3 w-3 mr-1" /> Delegate
+                                                <Button size="sm" className="h-10 px-4 text-xs bg-gradient-to-r from-amber-500 to-orange-500 text-black hover:from-amber-400 hover:to-orange-400 font-black uppercase tracking-wider" onClick={() => setShowDelegateDialog(true)}>
+                                                    <ArrowRightLeft className="h-4 w-4 mr-1.5" /> Delegate
                                                 </Button>
                                             )}
                                             {isManager && !isEditing && (

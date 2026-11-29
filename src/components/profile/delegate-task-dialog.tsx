@@ -37,6 +37,7 @@ import {
   ShieldCheck,
   ChevronRight,
   ChevronDown,
+  Cpu,
   Wrench
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -187,9 +188,13 @@ export function DelegateTaskDialog({
 
   const handleOrchestrate = async () => {
     if (!user) return;
-    // No personal API key required: the server route runs on the SEDS
-    // server key pool and gates on the caller's task-management
-    // permission. A personal key, when set, is passed as a preference.
+    // Founder rule (2026-11-29): every user orchestrates with their OWN
+    // Gemini API key. No key, no orchestration; never fall back to the
+    // server key from this dialog.
+    if (!apiKey) {
+        setShowAiSettings(true);
+        return;
+    }
 
     setOrchestrating(true);
     setError("");
@@ -208,7 +213,7 @@ export function DelegateTaskDialog({
           totalPoints: totalPoints - pointsKept,
           subordinates: subordinates,
           roleDefinitions: roleDefinitions,
-          apiKey: apiKey || undefined,
+          apiKey: apiKey,
           model: finalModel
         })
       });
@@ -318,35 +323,36 @@ export function DelegateTaskDialog({
               Orchestrating: {taskTitle}
             </DialogDescription>
           </div>
-          <Button variant="ghost" size="icon" onClick={() => setShowAiSettings(!showAiSettings)} className={showAiSettings ? "text-primary" : "text-muted-foreground"}>
-            <Settings2 className="h-5 w-5" />
+          <Button variant="ghost" size="icon" onClick={() => setShowAiSettings(!showAiSettings)} className={showAiSettings || !apiKey ? "text-primary" : "text-muted-foreground"}>
+            {apiKey ? <Settings2 className="h-5 w-5" /> : <Cpu className="h-5 w-5 animate-pulse text-amber-500" />}
           </Button>
         </div>
 
         <ScrollArea className="flex-1">
           <div className="p-6 space-y-8">
             
-            {showAiSettings && phase === 'input' && (
-              <div className="bg-card border border-primary/20 p-6 rounded-2xl space-y-6 animate-in slide-in-from-top-4 duration-300">
+            {(!apiKey || showAiSettings) && phase === 'input' && (
+              <div className={`bg-card border p-6 rounded-2xl space-y-6 animate-in slide-in-from-top-4 duration-300 ${!apiKey ? 'border-amber-500/30' : 'border-primary/20'}`}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-primary/20 text-primary">
+                    <div className={`p-2 rounded-lg ${!apiKey ? 'bg-amber-500/20 text-amber-500' : 'bg-primary/20 text-primary'}`}>
                         <Sparkles className="h-5 w-5" />
                     </div>
                     <div>
                         <h4 className="text-sm font-black uppercase tracking-widest text-foreground">
-                            Intelligence Config (Optional)
+                            {apiKey ? 'Intelligence Config' : 'AI Mission Intelligence Offline'}
                         </h4>
                         <p className="text-xs text-muted-foreground uppercase font-mono">
-                            Runs on the SEDS server key. Your own key is optional.
+                            {apiKey ? 'Configuration Active' : 'Add your own API Key to orchestrate missions'}
                         </p>
                     </div>
                   </div>
+                  {!apiKey && <Badge className="bg-amber-500/20 text-amber-500 border-0 text-xs font-black uppercase tracking-tighter">Setup Required</Badge>}
                 </div>
                 
                 <div className="grid gap-5">
                   <div className="space-y-2">
-                    <Label className="text-xs font-black uppercase text-muted-foreground tracking-widest">Google Gemini API Key (Optional)</Label>
+                    <Label className="text-xs font-black uppercase text-muted-foreground tracking-widest">Your Google Gemini API Key</Label>
                     <div className="relative">
                         <Input 
                           type={showApiKey ? "text" : "password"}
@@ -413,15 +419,17 @@ export function DelegateTaskDialog({
                     )}
                   </div>
                   
-                  <Button onClick={() => setShowAiSettings(false)} className="bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 h-10 font-bold uppercase text-xs">
-                      Close Settings
-                  </Button>
+                  {apiKey && (
+                    <Button onClick={() => setShowAiSettings(false)} className="bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 h-10 font-bold uppercase text-xs">
+                        Close Settings & Begin Orchestration
+                    </Button>
+                  )}
                 </div>
               </div>
             )}
 
             {phase === "input" ? (
-              <div className="space-y-6">
+              <div className={`space-y-6 ${!apiKey ? 'opacity-40 pointer-events-none grayscale' : ''}`}>
                 <div className="bg-card/30 border border-slate-800 p-4 rounded-xl space-y-3">
                     <button onClick={() => setShowTeamViz(!showTeamViz)} className="w-full flex items-center justify-between text-xs font-black uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors">
                         <span className="flex items-center gap-2"><GitBranch className="h-3 w-3 text-primary" /> Sub-Hierarchy Analyzed ({subordinates.length})</span>

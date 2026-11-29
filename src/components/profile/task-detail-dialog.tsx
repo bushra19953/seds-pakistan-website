@@ -23,6 +23,8 @@ import { useUser } from '@/firebase/auth/use-user';
 import { useEnhancedToast } from '@/hooks/use-enhanced-toast';
 import { format, formatDistanceToNow } from 'date-fns';
 import { DelegateTaskDialog } from './delegate-task-dialog';
+import { NextStepCard } from './next-step-card';
+import { loadWorkflowContext } from './workflow-context';
 import { SubmissionChecklist } from './submission-checklist';
 import DeliverableUploader from './deliverable-uploader';
 import { useUnsavedUploadsWarning } from './use-unsaved-uploads-warning';
@@ -220,6 +222,11 @@ export function TaskDetailDialog({ task, open, onOpenChange, onTaskUpdated, isMa
 
     const [showDelegateDialog, setShowDelegateDialog] = useState(false);
 
+    // Concept 1 (next-step card): the workflow's steps, loaded through
+    // the same shared, deduplicated loader the task cards use. Null
+    // until loaded, and null for standalone tasks.
+    const [workflowSteps, setWorkflowSteps] = useState<any[] | null>(null);
+
     // Acceptance handshake: accept/decline an assigned task (backend PATCH actions)
     const [acceptLoading, setAcceptLoading] = useState<'accept' | 'decline' | null>(null);
     const [acceptError, setAcceptError] = useState<string | null>(null);
@@ -271,6 +278,22 @@ export function TaskDetailDialog({ task, open, onOpenChange, onTaskUpdated, isMa
         });
         return () => unsubscribe();
     }, [open, task?.id, firestore]);
+
+    // Concept 1: load the workflow context (steps) for the next-step
+    // card. Fires once per opened workflow task; the shared loader
+    // dedupes against the task cards' identical requests and caches
+    // for the page session.
+    const workflowIdForCard = (displayTask as any)?.workflowId as string | undefined;
+    useEffect(() => {
+        setWorkflowSteps(null);
+        if (!open || !workflowIdForCard || !user) return;
+        let cancelled = false;
+        (async () => {
+            const result = await loadWorkflowContext(workflowIdForCard, () => user.getIdToken());
+            if (!cancelled && result) setWorkflowSteps(result.steps);
+        })();
+        return () => { cancelled = true; };
+    }, [open, task?.id, workflowIdForCard, user?.uid]);
 
     // Sync form state — dirty-wins (src/lib/form-sync.ts). The live doc
     // subscription above delivers a NEW task object on every snapshot,
@@ -700,6 +723,27 @@ export function TaskDetailDialog({ task, open, onOpenChange, onTaskUpdated, isMa
                             <StatusIcon className="h-3 w-3 mr-1" /> {statusConfig.label}
                         </Badge>
                     </div>
+
+                    {/* Concept 1: next-step card. Assignee-only, and only
+                        while the task is theirs to act on. Sits above the
+                        progress bar and the Delegate strip, per the
+                        approved mock: next step first, everything else
+                        below. */}
+                    {isAssignee && ['pending', 'in-progress', 'overdue', 'changes-requested'].includes(displayTask.status) && (
+                        <NextStepCard
+                            taskTitle={displayTask.title}
+                            taskDeadline={displayTask.individualDeadline ?? displayTask.deadline}
+                            steps={workflowSteps}
+                            viewerUid={user?.uid || ''}
+                            currentTaskId={displayTask.id}
+                            standalonePercent={progress}
+                            onStart={() => {
+                                setActiveTab('report');
+                                setTimeout(() => reportRef.current?.focus(), 250);
+                            }}
+                            onGoToStep={() => onOpenChange(false)}
+                        />
+                    )}
 
                     <div className="mt-6">
                         <div className="flex items-center justify-between text-[10px] uppercase tracking-widest font-bold text-muted-foreground mb-1.5">

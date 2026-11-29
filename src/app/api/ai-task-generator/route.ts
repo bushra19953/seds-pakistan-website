@@ -68,6 +68,9 @@ interface WorkflowStep {
 
 interface AIOrchestrationResponse {
   missionTitle: string;
+  // Whole-mission summary + definition of done. Optional: additive for
+  // consumers, which read orchestration.steps.
+  missionBrief?: string;
   steps: WorkflowStep[];
 }
 
@@ -164,21 +167,26 @@ async function orchestrateMission(
   - POINTS: The sum of "points" for all steps MUST equal EXACTLY ${totalPoints}.
   - REASONING: Explain WHY this specific team member was chosen by naming the concrete deliverable-to-role match (for example "typesetting 4 print pages maps to chair_design"). Generic praise such as "strategic acumen" or "logistical expertise" without a deliverable match is NOT an acceptable reason.
   - ROLE: Every step MUST include a "role" field: a short functional designation describing the assignee's job on that step (for example "Lead Message Auditor & Copy Specialist"). Derive it from the step's hands-on deliverable, not from the member's registry role title.
-  - DETAIL: Each step "description" MUST be a comprehensive execution guide (150-300 words) including:
+  - DETAIL: Each step "description" MUST be a comprehensive execution guide (250-400 words) structured with ALL of these labeled sections, every one mandatory:
     * WHAT: Clear deliverable definition — exactly what must be produced
-    * HOW: Step-by-step execution instructions the assignee can follow
-    * STANDARDS: Quality criteria, technical specs, or acceptance criteria
+    * DELIVERABLES: The concrete outputs/files this step produces, as a list
+    * HOW: A numbered execution checklist the assignee can follow in order
+    * STANDARDS: Measurable acceptance criteria — quality criteria, technical specs, or thresholds that decide pass/fail
     * RESOURCES: What materials, tools, or references to use
-    * VERIFICATION: How completion will be verified
+    * DEPENDENCIES: What must be ready before this step starts, including what this step consumes from earlier steps
+    * RISKS AND FALLBACKS: Likely blockers and what to do instead when one hits
+    * VERIFICATION: Proof of completion, one mid-step progress checkpoint, and who verifies
     Write for someone who has never done this task before. Be specific, not generic.
+  - SEQUENCING: Steps form a chain, executed in order. Each step after the first MUST state in its DEPENDENCIES section exactly what it takes from the previous steps (which output, file, or approval it consumes) — never write "as above" or leave the hand-off implicit.
 
   JSON SCHEMA (Return ONLY this):
   {
     "missionTitle": "string",
+    "missionBrief": "string (2-3 sentences: summary of the plan plus the whole-mission definition of done)",
     "steps": [
       {
         "title": "string",
-        "description": "string (150-300 words: WHAT, HOW, STANDARDS, RESOURCES, VERIFICATION)",
+        "description": "string (250-400 words with ALL labeled sections: WHAT, DELIVERABLES, HOW, STANDARDS, RESOURCES, DEPENDENCIES, RISKS AND FALLBACKS, VERIFICATION)",
         "role": "string (functional role title for this step, e.g. 'Lead Message Auditor & Copy Specialist')",
         "assigneeUid": "string",
         "assigneeUids": ["string (optional, doer first; first entry equals assigneeUid)"],

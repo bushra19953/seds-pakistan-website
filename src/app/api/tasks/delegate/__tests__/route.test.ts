@@ -1,26 +1,25 @@
 /**
  * @jest-environment node
  *
- * Supabase migration (tasks cluster, group 4) — pins the CURRENT
- * behavior of POST/PATCH /api/tasks/delegate under both seam states.
+ * Supabase migration (tasks cluster, group 4) — pins the behavior of
+ * POST/PATCH /api/tasks/delegate under both seam states.
  *
- * These tests intentionally pin two PRE-EXISTING DEFECTS (owned by the
- * defect-fix program; do NOT "fix" them here — see
- * src/lib/supa/seam-tasks-delegate.ts and supa-rebase-notes/tasks-4.md):
+ *  FD-01 FIXED 2026-11-29 (founder order): the route read the caller
+ *  id as `(auth.user as any).uid`, but verifyAuthentication returns
+ *  an AuthContext `{ user, userId, email, displayName,
+ *  emailVerified, role }` with no top-level `uid`, so callerUid was
+ *  always undefined and POST 403'd every launch. The route now reads
+ *  `auth.user.userId`. These tests pin the corrected gate: a
+ *  non-assignee still gets the 403; the real assignee passes it and
+ *  reaches the points check.
  *
- *  FD-01: the route reads `(auth.user as any).uid`, but
- *  verifyAuthentication returns an AuthContext
- *  `{ user, userId, email, displayName, emailVerified, role }` with no
- *  top-level `uid`. callerUid is therefore always undefined and POST
- *  always 403s, even for the task's real assignee.
- *
- *  TS-P01: nothing writes `task.delegation`, so PATCH always answers
- *  400 'No pending delegation' for an existing task.
+ *  TS-P01 (still pinned): nothing writes `task.delegation`, so PATCH
+ *  always answers 400 'No pending delegation' for an existing task.
  *
  * Flag OFF = seam helpers return null/false (adapter absent), route
  * runs its original Firestore path. Flag ON = seam helpers return a
- * MOCKED adapter's document; the observable outcome must be identical,
- * byte for byte, including the FD-01 403 and the TS-P01 400.
+ * MOCKED adapter's document; the observable outcome must be identical
+ * under both, including the assignee gate and the TS-P01 400.
  */
 
 jest.mock('@/lib/auth-middleware', () => ({
@@ -82,9 +81,17 @@ function authenticatedContext() {
       displayName: 'Real Assignee',
       emailVerified: true,
       role: 'member',
-      // NOTE: deliberately NO top-level `uid` — that is FD-01.
+      // NOTE: no top-level `uid` — the caller id is `userId`.
     },
   };
+}
+
+/** Same real AuthContext shape, but the caller is NOT the assignee. */
+function nonAssigneeContext() {
+  const ctx = authenticatedContext();
+  ctx.user.userId = 'not-the-assignee';
+  ctx.user.user.uid = 'not-the-assignee';
+  return ctx;
 }
 
 const EXISTING_TASK = {
@@ -188,7 +195,8 @@ describe('flag OFF (seam unavailable -> original Firestore path)', () => {
     expect(taskGet).toHaveBeenCalledTimes(1);
   });
 
-  it('POST: FD-01 — the real assignee still gets the 403, byte-identical', async () => {
+  it('POST: a non-assignee still gets the 403, byte-identical', async () => {
+    mockAuth.mockResolvedValue(nonAssigneeContext());
     const { db, taskGet } = makeFirestoreDb(EXISTING_TASK);
     mockDbHolder.db = db;
     const res = await POST(postRequest(VALID_POST_BODY));
@@ -197,6 +205,20 @@ describe('flag OFF (seam unavailable -> original Firestore path)', () => {
     expect(taskGet).toHaveBeenCalledTimes(1);
     // Nothing past the 403 may run.
     expect(mockGetUserDocViaSeam).not.toHaveBeenCalled();
+    expect(db.batch).not.toHaveBeenCalled();
+  });
+
+  it('POST: the real assignee passes the gate and reaches the points check (FD-01 fixed)', async () => {
+    const { db, taskGet } = makeFirestoreDb(EXISTING_TASK);
+    mockDbHolder.db = db;
+    // Steps 60 + kept 30 = 90 against a 100-point task: the assignee
+    // gate passes, so the NEXT check (points) is the one that fires.
+    const res = await POST(postRequest({ ...VALID_POST_BODY, pointsKept: 30 }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'Point mismatch. Total: 100, Sum of steps: 60, Kept: 30',
+    });
+    expect(taskGet).toHaveBeenCalledTimes(1);
     expect(db.batch).not.toHaveBeenCalled();
   });
 
@@ -228,13 +250,22 @@ describe('flag OFF (seam unavailable -> original Firestore path)', () => {
 });
 
 describe('flag ON (mocked adapter via the seam) — identical outcomes', () => {
-  it('POST: FD-01 403 is identical when the task comes from the adapter', async () => {
+  it('POST: the assignee gate is identical when the task comes from the adapter', async () => {
     const { db, taskGet } = makeFirestoreDb(null);
     mockDbHolder.db = db;
     mockGetTaskDocViaSeam.mockResolvedValue(seamSnapshot(EXISTING_TASK));
-    const res = await POST(postRequest(VALID_POST_BODY));
-    expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: 'Only the task assignee can delegate' });
+    // Non-assignee: still the 403.
+    mockAuth.mockResolvedValue(nonAssigneeContext());
+    const denied = await POST(postRequest(VALID_POST_BODY));
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({ error: 'Only the task assignee can delegate' });
+    // Real assignee: passes the gate, reaches the points check.
+    mockAuth.mockResolvedValue(authenticatedContext());
+    const passed = await POST(postRequest({ ...VALID_POST_BODY, pointsKept: 30 }));
+    expect(passed.status).toBe(400);
+    expect(await passed.json()).toEqual({
+      error: 'Point mismatch. Total: 100, Sum of steps: 60, Kept: 30',
+    });
     // The Firestore read must NOT run when the seam resolved the doc.
     expect(taskGet).not.toHaveBeenCalled();
     expect(mockGetUserDocViaSeam).not.toHaveBeenCalled();

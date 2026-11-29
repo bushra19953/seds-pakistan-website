@@ -51,12 +51,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'workflowSteps are required for orchestration' }, { status: 400 });
     }
 
-    // FD-01 (pre-existing defect, owned by the defect-fix program — do
-    // NOT fix here): `auth.user` is an AuthContext with no top-level
-    // `uid`, so callerUid is always undefined and the assignee check
-    // below always 403s. Preserved byte-identically on purpose; see
-    // src/lib/supa/seam-tasks-delegate.ts and supa-rebase-notes/tasks-4.md.
-    const callerUid = (auth.user as any).uid;
+    // FD-01 FIXED 2026-11-29 (founder order): `auth.user` is an
+    // AuthContext; the caller id lives on `userId`, not a top-level
+    // `uid`. The old `(auth.user as any).uid` read was always
+    // undefined, so the assignee check below 403'd every launch.
+    const callerUid = auth.user.userId;
 
     const taskRef = db.collection('tasks').doc(taskId);
     // Supa seam: identical read via the adapter when the 'tasks' flag
@@ -83,8 +82,8 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // Unreachable past the FD-01 403 above; read routed through the
-    // seam structurally, reachability unchanged.
+    // Read routed through the seam when its flag is ON; the original
+    // Firestore read is the fallback.
     const callerDoc = (await getUserDocViaSeam(callerUid)) ?? (await db.collection('users').doc(callerUid).get());
     const callerName = callerDoc.data()?.displayName || 'Unknown';
 
@@ -144,8 +143,8 @@ export async function POST(request: NextRequest) {
     const userDetailsMap = new Map();
     for (let c = 0; c < subIds.length; c += 10) {
       const chunk = subIds.slice(c, c + 10);
-      // Unreachable past the FD-01 403 above; read routed through the
-      // seam structurally, reachability unchanged.
+      // Read routed through the seam when its flag is ON; the
+      // original Firestore read is the fallback.
       const seamUsers = await listUsersByIdsViaSeam(chunk);
       if (seamUsers) {
         seamUsers.forEach(d => userDetailsMap.set(d.id, d.data));
@@ -299,12 +298,11 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'taskId and action (accept/reject) required' }, { status: 400 });
     }
 
-    // FD-01 (pre-existing defect — do NOT fix here): same non-existent
-    // `auth.user.uid` read as in POST; callerUid is always undefined.
-    // TS-P01: nothing writes task.delegation, so the 'No pending
-    // delegation' 400 below always fires first anyway. See the seam
-    // module header and supa-rebase-notes/tasks-4.md.
-    const callerUid = (auth.user as any).uid;
+    // FD-01 FIXED 2026-11-29 (founder order): caller id is
+    // `auth.user.userId`, as in POST. TS-P01 stands: nothing writes
+    // task.delegation, so the 'No pending delegation' 400 below
+    // still fires first for every real task.
+    const callerUid = auth.user.userId;
     const taskRef = db.collection('tasks').doc(taskId);
     // Supa seam: identical read via the adapter when the 'tasks' flag
     // is ON; null falls back to the original Firestore read.
@@ -322,8 +320,8 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    // Unreachable (TS-P01 + FD-01 above); writes routed through the
-    // seam structurally, reachability unchanged.
+    // Unreachable while TS-P01 stands; writes routed through the
+    // seam when its flag is ON, Firestore otherwise.
     if (action === 'accept') {
       const fields = { 'delegation.status': 'accepted', 'delegation.respondedAt': new Date() };
       if (!(await updateTaskDocViaSeam(taskId, fields))) {

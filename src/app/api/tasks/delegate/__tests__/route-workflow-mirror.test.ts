@@ -8,18 +8,19 @@
  * the day delegation is repaired (FD-01), delegated missions would
  * be invisible on the detail/public/PDF surfaces the same way.
  *
- * The auth mock returns a context WITH a top-level uid — the shape
- * the route reads — i.e. this suite simulates the post-FD-01-fix
- * world on purpose. The mirror module is REAL; a fake adapter is
- * injected through its loader hook under the LIVE flag set
- * (workflows ON, tasks OFF). Firestore is an in-memory fake whose
- * batch commit applies writes to the store.
+ * The auth mock returns the REAL AuthContext shape (caller id on
+ * `userId`). FD-01 was fixed on 2026-11-29 (founder order): the route
+ * now reads `auth.user.userId`, so this suite exercises the real
+ * successful delegation path. The mirror module is REAL; a fake
+ * adapter is injected through its loader hook under the LIVE flag
+ * set (workflows ON, tasks OFF). Firestore is an in-memory fake
+ * whose batch commit applies writes to the store.
  */
 
 jest.mock('@/lib/auth-middleware', () => ({
   verifyAuthentication: jest.fn(async () => ({
     authenticated: true,
-    user: { uid: 'caller-1', email: 'caller@example.com', displayName: 'Caller One' },
+    user: { userId: 'caller-1', email: 'caller@example.com', displayName: 'Caller One' },
   })),
 }));
 

@@ -64,16 +64,16 @@
  *               call throws, the seam serves the Firestore result and
  *               the fallback is observable; when the adapter
  *               succeeds, Firestore is never called.
- *   M-DLG-01    Delegate flag invariance (FD-01): with
- *               SUPA_SURFACES unset, '=tasks' and '=*', POST
- *               /api/tasks/delegate for an existing task returns the
- *               identical 403 body and PATCH returns the identical
- *               400 body. On the base tree the route ignores the flag
- *               (no seam exists yet) so this passes trivially; on
- *               feat/supa-tasks-4 it is the real flag-ON gate,
- *               including the adapter-configured and adapter-error
- *               paths (no SUPABASE_URL in test env -> a correct seam
- *               falls back to Firestore before any read).
+ *   M-DLG-01    Delegate flag invariance (FD-01 FIXED 2026-11-29,
+ *               founder order): with SUPA_SURFACES unset, '=tasks'
+ *               and '=*', POST /api/tasks/delegate for an existing
+ *               task returns identical bodies in every flag state —
+ *               the real assignee with mismatched points reaches the
+ *               identical 400 point-mismatch body, a non-assignee
+ *               gets the identical 403 body — and PATCH returns the
+ *               identical 400 TS-P01 body. (No SUPABASE_URL in test
+ *               env -> a correct seam falls back to Firestore before
+ *               any read.)
  */
 
 /* ------------------------------------------------ reference seam */
@@ -299,7 +299,7 @@ function delegateReq(body: any): any {
   return r;
 }
 
-describe('M-DLG-01: delegate FD-01 invariance across flag states', () => {
+describe('M-DLG-01: delegate flag invariance across flag states (FD-01 fixed)', () => {
   const savedEnv = process.env.SUPA_SURFACES;
   beforeEach(() => {
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -312,11 +312,19 @@ describe('M-DLG-01: delegate FD-01 invariance across flag states', () => {
     if (savedEnv === undefined) delete process.env.SUPA_SURFACES; else process.env.SUPA_SURFACES = savedEnv;
   });
 
-  it.each([[undefined], ['tasks'], ['*']])('SUPA_SURFACES=%s: POST still 403 FD-01 body, PATCH still 400 TS-P01 body', async (flagValue) => {
+  it.each([[undefined], ['tasks'], ['*']])('SUPA_SURFACES=%s: assignee reaches the identical 400 points body, non-assignee the identical 403, PATCH still 400 TS-P01 body', async (flagValue) => {
     if (flagValue === undefined) delete process.env.SUPA_SURFACES; else process.env.SUPA_SURFACES = flagValue;
-    const post: any = await delegatePOST(delegateReq({ taskId: 'task-1', pointsKept: 0, workflowSteps: [{ title: 'S', assigneeId: 'sub-1', points: 10 }] }));
-    expect(post.status).toBe(403);
-    expect(await post.json()).toEqual({ error: 'Only the task assignee can delegate' });
+    const body = { taskId: 'task-1', pointsKept: 999, workflowSteps: [{ title: 'S', assigneeId: 'sub-1', points: 10 }] };
+    // The caller IS the assignee: the fixed gate passes in every flag
+    // state, so the points check fires identically.
+    const post: any = await delegatePOST(delegateReq(body));
+    expect(post.status).toBe(400);
+    expect(await post.json()).toEqual({ error: 'Point mismatch. Total: 10, Sum of steps: 10, Kept: 999' });
+    // A non-assignee is still gated identically in every flag state.
+    mockAuth = { authenticated: true, user: { user: { uid: 'not-the-assignee' }, userId: 'not-the-assignee', email: 'n@example.com', displayName: 'Nope', emailVerified: true, role: 'member' } };
+    const denied: any = await delegatePOST(delegateReq(body));
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({ error: 'Only the task assignee can delegate' });
     const patch: any = await delegatePATCH(delegateReq({ taskId: 'task-1', action: 'accept' }));
     expect(patch.status).toBe(400);
     expect(await patch.json()).toEqual({ error: 'No pending delegation' });

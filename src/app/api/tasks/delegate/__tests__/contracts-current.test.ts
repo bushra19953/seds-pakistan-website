@@ -7,27 +7,26 @@
  * feat/supa-tasks-4 (seam: src/lib/supa/seam-tasks-delegate.ts,
  * useSupa('tasks'), default OFF, Firestore fallback).
  *
- * !!! FD-01 — THE LOUD PIN !!!
- * The delegate route is DEAD in production, and the migration must
- * keep it dead in exactly the same way until the separate defect-fix
- * program (fix/tasks-status-semantics) revives it:
- *   - The route reads the caller id as `(auth.user as any).uid`
- *     (POST route.ts:34, PATCH route.ts:234 at 4d5a1e16).
- *   - verifyAuthentication returns an AuthContext whose user object
+ * FD-01 — FIXED 2026-11-29 (founder order, branch
+ * fix/blog-seo-2026-11-28). This file previously pinned the defect
+ * loudly; the contracts below are the deliberate re-pin for the fix:
+ *   - The route read the caller id as `(auth.user as any).uid`, but
+ *     verifyAuthentication returns an AuthContext whose user object
  *     carries `userId` (and a nested decoded token at `user.user.uid`)
- *     — there is NO top-level `uid`. callerUid is therefore ALWAYS
- *     undefined.
- *   - POST: undefined never appears in a task's assigneeIds, so every
- *     authenticated POST for an EXISTING task ends at
- *     403 { error: 'Only the task assignee can delegate' }.
- *   - PATCH (TS-P01): nothing anywhere writes a `delegation` field on
- *     task docs, so every PATCH for an existing task ends at
- *     400 { error: 'No pending delegation' } — the delegatedTo check
- *     and the accept/reject writes below it are unreachable twice over.
- * If ANY test in this file starts failing because delegate began
- * SUCCEEDING, either FD-01 was fixed (re-pin deliberately, with the
- * fix branch named) or the Supabase seam changed flag-ON behavior —
- * which is a migration GAP, never a silent improvement.
+ *     — there is NO top-level `uid`, so callerUid was ALWAYS
+ *     undefined and every POST 403'd, even for the real assignee.
+ *   - The route now reads `auth.user.userId` in POST and PATCH.
+ *   - POST: a non-assignee still ends at
+ *     403 { error: 'Only the task assignee can delegate' }; the real
+ *     assignee passes the gate and reaches the points check.
+ *   - PATCH (TS-P01, still pinned): nothing anywhere writes a
+ *     `delegation` field on task docs, so every PATCH for a real task
+ *     still ends at 400 { error: 'No pending delegation' }. For a
+ *     stored pending delegation, the delegatedTo check now compares
+ *     against the real caller id: addressed to the caller, accept
+ *     succeeds; addressed to anyone else, 403 { error: 'Forbidden' }.
+ * If the Supabase seam changes flag-ON behavior for any response
+ * below, that is a migration GAP, never a silent improvement.
  *
  * Contract inventory:
  *   C-DLG-01  POST unauthenticated -> 401 { error:'Unauthorized' }.
@@ -36,16 +35,21 @@
  *             { error:'workflowSteps are required for orchestration' }.
  *             Both fire BEFORE any task read.
  *   C-DLG-03  POST unknown task -> 404 { error:'Task not found' }.
- *   C-DLG-04  POST existing task (any assignees, any points) -> 403
- *             { error:'Only the task assignee can delegate' } — FD-01.
- *             Even when the caller IS the assignee by userId. No batch
- *             is committed; no sub-task is written.
+ *   C-DLG-04  POST existing task by a NON-assignee -> 403
+ *             { error:'Only the task assignee can delegate' }. No
+ *             batch is committed; no sub-task is written.
+ *   C-DLG-04b Ordering: for a non-assignee the 403 gate fires before
+ *             the points check; the real assignee passes the gate, so
+ *             a points mismatch -> 400 point-mismatch body.
  *   C-DLG-05  PATCH unauthenticated -> 401; PATCH with a bad action ->
  *             400 { error:'taskId and action (accept/reject)
  *             required' }; PATCH unknown task -> 404.
  *   C-DLG-06  PATCH existing task with action accept AND reject ->
  *             400 { error:'No pending delegation' } — TS-P01. No
  *             update is written.
+ *   C-DLG-06c Stored PENDING delegation: addressed to the caller ->
+ *             accept succeeds and writes delegation.status; addressed
+ *             to another user -> 403 { error: 'Forbidden' }, no write.
  *   C-DLG-07  The ONLY data read either handler performs on its
  *             reachable path is tasks/{taskId} doc get. The seam
  *             contract for feat/supa-tasks-4: exactly that read may be
@@ -121,7 +125,7 @@ import { POST, PATCH } from '../route';
 function authedUser() {
   // The REAL AuthContext shape: userId at top level, uid ONLY nested
   // inside user.user (the decoded token). There is deliberately no
-  // top-level `uid` here — adding one would hide FD-01.
+  // top-level `uid` here — the route reads `userId` (FD-01 fix).
   return {
     authenticated: true,
     user: { user: { uid: CALLER }, userId: CALLER, email: 'caller@example.com', displayName: 'Caller', emailVerified: true, role: 'member' },
@@ -148,7 +152,7 @@ beforeEach(() => {
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   mockAuth = authedUser();
   taskExists = true;
-  // The caller IS the assignee by userId — FD-01 must still 403.
+  // The caller IS the assignee by userId.
   taskData = { title: 'Parent task', assigneeId: CALLER, assigneeIds: [CALLER], points: 10, status: 'pending' };
   batchCommits.n = 0;
   docUpdates.length = 0;
@@ -157,7 +161,7 @@ beforeEach(() => {
 
 afterEach(() => { jest.restoreAllMocks(); });
 
-describe('C-DLG POST /api/tasks/delegate (FD-01 pinned)', () => {
+describe('C-DLG POST /api/tasks/delegate (FD-01 fixed)', () => {
   it('C-DLG-01: unauthenticated -> 401 exact body, no read', async () => {
     mockAuth = { authenticated: false, user: null };
     const res: any = await POST(makeRequest({ taskId: 'task-1', pointsKept: 0, workflowSteps: validSteps }));
@@ -188,7 +192,8 @@ describe('C-DLG POST /api/tasks/delegate (FD-01 pinned)', () => {
     expect(reads).toEqual(['ghost']);
   });
 
-  it('C-DLG-04 / FD-01: existing task ALWAYS 403s — even for the real assignee — and writes nothing', async () => {
+  it('C-DLG-04: existing task, NON-assignee caller -> 403 exact body, writes nothing', async () => {
+    taskData = { ...taskData, assigneeId: 'someone-else', assigneeIds: ['someone-else'] };
     const res: any = await POST(makeRequest({ taskId: 'task-1', pointsKept: 0, workflowSteps: validSteps }));
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: 'Only the task assignee can delegate' });
@@ -196,12 +201,22 @@ describe('C-DLG POST /api/tasks/delegate (FD-01 pinned)', () => {
     expect(batchCommits.n).toBe(0);
   });
 
-  it('C-DLG-04b / FD-01: 403 precedes the points-mismatch 400 (ordering pin)', async () => {
-    // points deliberately mismatched: if the assignee check ever
-    // passed, this body would 400 instead. FD-01 keeps it at 403.
-    const res: any = await POST(makeRequest({ taskId: 'task-1', pointsKept: 999, workflowSteps: validSteps }));
-    expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: 'Only the task assignee can delegate' });
+  it('C-DLG-04b: ordering — non-assignee 403 precedes the points 400; the real assignee reaches the points 400', async () => {
+    // Non-assignee + deliberately mismatched points: the gate fires first.
+    taskData = { ...taskData, assigneeId: 'someone-else', assigneeIds: ['someone-else'] };
+    const denied: any = await POST(makeRequest({ taskId: 'task-1', pointsKept: 999, workflowSteps: validSteps }));
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({ error: 'Only the task assignee can delegate' });
+
+    // Real assignee + the same mismatched points: the gate passes, so
+    // the points check is the one that fires (FD-01 fix evidence).
+    taskData = { title: 'Parent task', assigneeId: CALLER, assigneeIds: [CALLER], points: 10, status: 'pending' };
+    const passed: any = await POST(makeRequest({ taskId: 'task-1', pointsKept: 999, workflowSteps: validSteps }));
+    expect(passed.status).toBe(400);
+    expect(await passed.json()).toEqual({
+      error: 'Point mismatch. Total: 10, Sum of steps: 10, Kept: 999',
+    });
+    expect(batchCommits.n).toBe(0);
   });
 });
 
@@ -233,14 +248,22 @@ describe('C-DLG PATCH /api/tasks/delegate (TS-P01 pinned)', () => {
     expect(reads).toEqual(['task-1', 'task-1']);
   });
 
-  it('C-DLG-06c / FD-01 second facet: a PENDING delegation addressed to the caller still 403s (callerUid is undefined, never equal)', async () => {
-    // No production writer creates this doc shape (TS-P01), but if one
-    // ever exists, FD-01 alone still blocks the response path: the
-    // delegatedTo comparison runs against undefined.
+  it('C-DLG-06c: a PENDING delegation addressed to the caller can now be accepted (FD-01 fixed); addressed to another user it 403s', async () => {
+    // No production writer creates this doc shape (TS-P01), but the
+    // response path now works for stored records: the delegatedTo
+    // comparison runs against the real caller id.
     taskData = { ...taskData, delegation: { status: 'pending', delegatedTo: CALLER } };
-    const res: any = await PATCH(makeRequest({ taskId: 'task-1', action: 'accept' }));
-    expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: 'Forbidden' });
+    const ok: any = await PATCH(makeRequest({ taskId: 'task-1', action: 'accept' }));
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ success: true, status: 'accepted' });
+    expect(docUpdates).toHaveLength(1);
+    expect(docUpdates[0]).toMatchObject({ 'delegation.status': 'accepted' });
+
+    docUpdates.length = 0;
+    taskData = { ...taskData, delegation: { status: 'pending', delegatedTo: 'someone-else' } };
+    const denied: any = await PATCH(makeRequest({ taskId: 'task-1', action: 'accept' }));
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({ error: 'Forbidden' });
     expect(docUpdates).toHaveLength(0);
   });
 

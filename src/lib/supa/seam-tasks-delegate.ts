@@ -10,35 +10,35 @@
  * to its original Firestore code path, byte-identical.
  *
  * =====================================================================
- * PRE-EXISTING DEFECTS — DO NOT FIX IN THIS SEAM (defect-fix program)
+ * DEFECT RECORD (this seam never touches identity)
  * =====================================================================
  *
- * FD-01: the delegate route reads the caller id from a non-existent
- * field. The exact line, in BOTH handlers of
+ * FD-01 — FIXED 2026-11-29 (founder order): the delegate route read
+ * the caller id from a non-existent field, in BOTH handlers of
  * `src/app/api/tasks/delegate/route.ts`:
  *
- *     const callerUid = (auth.user as any).uid;
+ *     const callerUid = (auth.user as any).uid;   // OLD, broken
  *
  * `verifyAuthentication` (`src/lib/auth-middleware.ts`) returns
  * `auth.user` as an `AuthContext` —
  * `{ user: <decodedToken>, userId, email, displayName, emailVerified,
- * role }` — which has NO top-level `uid`. So `callerUid` is always
- * `undefined`, POST always ends at
- * `403 { error: 'Only the task assignee can delegate' }` for an
- * existing task, and delegation is dead in production.
+ * role }` — which has NO top-level `uid`, so `callerUid` was always
+ * `undefined` and POST always ended at
+ * `403 { error: 'Only the task assignee can delegate' }`.
+ * The fix landed exactly where this header said it would: the two
+ * `callerUid` lines in the route now read `auth.user.userId`; both
+ * the Firestore and Supa paths below picked it up unchanged.
  *
- * TS-P01: nothing anywhere writes `task.delegation`, so the PATCH
- * handler always returns `400 { error: 'No pending delegation' }` for
- * an existing task; its accept/reject updates are unreachable.
+ * TS-P01 (still open): nothing anywhere writes `task.delegation`, so
+ * the PATCH handler always returns
+ * `400 { error: 'No pending delegation' }` for a real task; its
+ * accept/reject updates run only for a stored pending delegation.
  *
- * This seam deliberately does NOT touch identity: it receives document
- * ids only, never auth state. The future FD-01 fix lands in ONE place —
- * the two `callerUid` lines in the route — and both the Firestore and
- * Supa paths below pick it up unchanged. Enabling the Supa flag must
- * NOT change any observable behavior of this route, including the
- * FD-01 403 and the TS-P01 400; the helpers here only change WHERE a
- * document is read from / written to, never any condition, ordering,
- * or value. See `supa-rebase-notes/tasks-4.md`.
+ * This seam deliberately does NOT touch identity: it receives
+ * document ids only, never auth state. Enabling the Supa flag must
+ * NOT change any observable behavior of this route beyond where a
+ * document is read from / written to — never any condition,
+ * ordering, or value. See `supa-rebase-notes/tasks-4.md`.
  * =====================================================================
  */
 

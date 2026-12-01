@@ -5,7 +5,6 @@ import { useUser } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { getFirestore, collection, query, getDocs, doc, Timestamp } from 'firebase/firestore';
 ;
-import { useCollection } from '@/firebase';
 import { getFirebaseApp, useFirestore } from '@/firebase/provider';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -23,7 +22,6 @@ import dynamic from 'next/dynamic';
 import { cn } from '@/lib/utils';
 import MultiSelectUserCombobox from "@/components/admin/multi-select-user-combobox";
 import { TableSkeleton } from '@/components/ui/loading-states';
-import { useMemoFirebase } from '@/lib/use-memo-firebase';
 import ImageUploader from '@/components/admin/image-uploader';
 import { Checkbox } from '@/components/ui/checkbox';
 import AuthorizationGate from '@/components/admin/AuthorizationGate';
@@ -105,10 +103,29 @@ export default function AdminProjectsPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
 
-  // Memoize collection reference to prevent infinite re-renders
-  const usersCollectionRef = useMemoFirebase(() => collection(firestore, 'users'), [firestore]);
-  const { data: usersData, loading: usersLoading } = useCollection(usersCollectionRef);
-  const users = usersData?.map((doc: any) => ({ uid: doc.id, ...doc })) || [];
+  // Perf (speed pass 2026-12-01): `users` only feeds two displayName
+  // lookups in the table below, so load the picker API's lightweight
+  // rows (served from its 5-minute server cache) instead of a live
+  // listener over the whole users collection.
+  const [users, setUsers] = useState<any[]>([]);
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await user.getIdToken();
+        const res = await fetch('/api/users/picker?limit=1000', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) throw new Error(`Picker request failed (${res.status})`);
+        const json = await res.json();
+        if (!cancelled) setUsers(json.users || []);
+      } catch (e) {
+        console.warn('[AdminProjects] picker fetch failed', e);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user]);
 
   useEffect(() => {
     if (user && canManageProjects) {

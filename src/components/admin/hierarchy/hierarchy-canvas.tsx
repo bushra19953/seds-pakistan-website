@@ -36,6 +36,7 @@ import {
     SPAN_GUIDELINE_MAX,
 } from '@/lib/hierarchy/span-of-control';
 import { getRoleDisplayName } from '@/lib/roles';
+import { fetchHierarchyUsers } from '@/lib/hierarchy-users-client';
 import { isCustomRoleSlug, customRoleTitle } from '@/lib/custom-roles';
 import {
     getCustomRoleDefinitionSync,
@@ -280,19 +281,17 @@ function HierarchyCanvasInner({ chapterId, focusRequest }: { chapterId: string; 
             const t = await getToken();
             if (!t) throw new Error('Not authenticated');
 
-            const res = await fetch(`/api/admin/hierarchy/users?chapterId=${chapterId}`, {
-                headers: { Authorization: `Bearer ${t}` }
-            });
+            const { status, body } = await fetchHierarchyUsers(chapterId, t);
 
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
+            if (status < 200 || status >= 300) {
+                const err = body || {};
                 const errorDetail = err.details ? ` (${err.details})` : '';
-                throw new Error((err.error || `Error: ${res.status}`) + errorDetail);
+                throw new Error((err.error || `Error: ${status}`) + errorDetail);
             }
 
             if (id !== fetchIdRef.current) return;
 
-            const data = await res.json();
+            const data = body;
             const users = Array.isArray(data.users) ? data.users : [];
             setRawUsers(users);
 

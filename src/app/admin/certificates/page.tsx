@@ -141,21 +141,29 @@ export default function CertificatesAdminPage() {
   useEffect(() => {
     const loadUsers = async () => {
       try {
-        if (!firestore) return;
-        const snap = await getDocs(collection(firestore, 'users'));
-        const list: MinimalUser[] = snap.docs.map((d) => {
-          const data: any = d.data();
-          return { uid: d.id, displayName: data.displayName || data.name || 'User' };
+        // Perf (speed pass 2026-12-01): this list only needs uid +
+        // displayName, sorted — the picker API serves exactly that
+        // from its 5-minute server cache instead of a full client
+        // read of the users collection on every page open.
+        if (!user) return;
+        const token = await user.getIdToken();
+        const res = await fetch('/api/users/picker?limit=1000', {
+          headers: { Authorization: `Bearer ${token}` },
         });
-        // sort by displayName
-        list.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+        if (!res.ok) throw new Error(`Picker request failed (${res.status})`);
+        const json = await res.json();
+        const list: MinimalUser[] = (json.users || []).map((row: any) => ({
+          uid: row.uid,
+          displayName: row.displayName || 'User',
+        }));
+        // Rows arrive pre-sorted by displayName from the picker.
         setUsers(list);
       } catch (e) {
         console.error('Failed to load users', e);
       }
     };
     loadUsers();
-  }, [firestore]);
+  }, [user]);
 
   // Load chapters for filtering (server API)
   useEffect(() => {

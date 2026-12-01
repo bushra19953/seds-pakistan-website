@@ -131,9 +131,14 @@ async function fillRowEmailsFromAuth(rows: PickerRow[]): Promise<void> {
     return;
   }
 
-  // getUsers accepts at most 100 identifiers per call.
+  // getUsers accepts at most 100 identifiers per call. The chunks
+  // touch disjoint row sets, so they run in parallel (speed pass
+  // 2026-12-01); a failed chunk still only loses its own fill.
+  const chunks: PickerRow[][] = [];
   for (let i = 0; i < missing.length; i += 100) {
-    const chunk = missing.slice(i, i + 100);
+    chunks.push(missing.slice(i, i + 100));
+  }
+  await Promise.all(chunks.map(async (chunk) => {
     try {
       const res = await auth.getUsers(chunk.map((r) => ({ uid: r.uid })));
       const emailByUid = new Map<string, string>();
@@ -147,7 +152,7 @@ async function fillRowEmailsFromAuth(rows: PickerRow[]): Promise<void> {
     } catch (e) {
       console.warn('[api/users/picker] Auth email fill failed for a chunk; using profile emails only:', e);
     }
-  }
+  }));
 }
 
 /**
@@ -180,9 +185,16 @@ async function loadPickerRows(db: any, chapterId: string): Promise<PickerRow[]> 
   const rolesMap: Record<string, string> = {};
   const rolesAdditionalMap: Record<string, string[]> = {};
   const uids = baseUsers.map((u) => u.id);
+  // Perf (speed pass 2026-12-01): the 30-doc chunks are independent
+  // (each writes only its own docs' map entries), so run them in
+  // parallel instead of one awaited query at a time. A failed chunk
+  // still only loses its own overlay, exactly as before.
+  const chunks: string[][] = [];
   for (let i = 0; i < uids.length; i += 30) {
     const chunk = uids.slice(i, i + 30);
-    if (chunk.length === 0) continue;
+    if (chunk.length > 0) chunks.push(chunk);
+  }
+  await Promise.all(chunks.map(async (chunk) => {
     try {
       const rolesSnap = await db.collection('roles').where('__name__', 'in', chunk).get();
       rolesSnap.docs.forEach((doc: any) => {
@@ -196,7 +208,7 @@ async function loadPickerRows(db: any, chapterId: string): Promise<PickerRow[]> 
     } catch (e) {
       console.warn('[api/users/picker] roles overlay failed for a chunk:', e);
     }
-  }
+  }));
 
   const rows: PickerRow[] = baseUsers.map((u) => ({
     uid: u.id,

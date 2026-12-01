@@ -12,8 +12,7 @@ import { useAuthorization } from '@/hooks/use-authorization';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ClipboardList, ChevronDown, ChevronUp, AlertCircle, Clock, CheckCircle2, Target, Zap, Timer, AlertTriangle, RefreshCw, Users, ExternalLink, Filter, LayoutGrid, List, Pencil, MessageSquare, MessageCircle, Github, Phone, Mail, Activity as ActivityIcon, Send } from 'lucide-react';
-import { differenceInHours, isPast, format } from 'date-fns';
-import CountdownTimer from '@/components/ui/countdown-timer';
+import { differenceInHours, differenceInCalendarDays, isPast, format } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
 import { StatusBadge, getStatusConfig } from '@/components/ui/status-badge';
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/select';
@@ -51,9 +50,130 @@ function parseBriefing(description: string): { sections: { name: string; body: s
   return { sections, isStructured: sections.length > 0 };
 }
 
-function StructuredBriefing({ description }: { description: string }) {
+// ── Mission-package briefing: the workflow generator writes briefs with
+// ALL-CAPS labels inline (STRATEGIC CONTEXT: … OBJECTIVE: … DELIVERABLE /
+// PROOF: …). The reader's order is not the writing order, so the render
+// re-sequences the SAME stored text into labelled blocks — Deliverable
+// first (what must be handed in), then Objective, Context, and the
+// Guardrails as a short list. Render-time only; stored text is untouched.
+// Descriptions without at least two of these labels render as before.
+const MISSION_LABELS: { match: string; key: string; title: string }[] = [
+  { match: 'DELIVERABLE / PROOF', key: 'deliverable', title: 'Deliverable' },
+  { match: 'DELIVERABLE', key: 'deliverable', title: 'Deliverable' },
+  { match: 'OBJECTIVE', key: 'objective', title: 'Objective' },
+  { match: 'STRATEGIC CONTEXT', key: 'context', title: 'Context' },
+  { match: 'CONTEXT', key: 'context', title: 'Context' },
+  { match: 'NEGATIVE GUARDRAILS', key: 'guardrails', title: 'Guardrails' },
+  { match: 'GUARDRAILS', key: 'guardrails', title: 'Guardrails' },
+  { match: 'PACKAGE POINTS', key: 'package', title: 'Package' },
+];
+
+interface MissionBriefingData {
+  blocks: Partial<Record<string, { title: string; body: string }>>;
+  notes: string[];
+}
+
+function parseMissionBriefing(description: string): MissionBriefingData | null {
+  const hits: { key: string; title: string; start: number; bodyStart: number }[] = [];
+  for (const label of MISSION_LABELS) {
+    let idx = description.indexOf(`${label.match}:`);
+    while (idx !== -1) {
+      hits.push({ key: label.key, title: label.title, start: idx, bodyStart: idx + label.match.length + 1 });
+      idx = description.indexOf(`${label.match}:`, idx + 1);
+    }
+  }
+  hits.sort((a, b) => a.start - b.start);
+  // Drop hits that start inside an earlier hit's label (CONTEXT inside
+  // STRATEGIC CONTEXT, GUARDRAILS inside NEGATIVE GUARDRAILS).
+  const clean: typeof hits = [];
+  for (const hit of hits) {
+    const prev = clean[clean.length - 1];
+    if (prev && hit.start < prev.bodyStart) continue;
+    clean.push(hit);
+  }
+  const distinctKeys = new Set(clean.map((h) => h.key));
+  if (clean.length < 2 || distinctKeys.size < 2) return null;
+
+  const blocks: MissionBriefingData['blocks'] = {};
+  const notes: string[] = [];
+  const preamble = description.slice(0, clean[0].start).trim();
+  if (preamble) notes.unshift(preamble);
+
+  for (let i = 0; i < clean.length; i++) {
+    const end = i + 1 < clean.length ? clean[i + 1].start : description.length;
+    const raw = description.slice(clean[i].bodyStart, end).trim();
+    if (!raw) continue;
+    // First paragraph is the block body; blank-line-separated trailing
+    // paragraphs (e.g. an ADAPTED note after the package line) render as
+    // plain notes at the end, in order.
+    const paragraphs = raw.split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
+    const body = paragraphs.shift() || '';
+    notes.push(...paragraphs);
+    if (blocks[clean[i].key]) {
+      blocks[clean[i].key]!.body += ` ${body}`;
+    } else {
+      blocks[clean[i].key] = { title: clean[i].title, body };
+    }
+  }
+  return { blocks, notes };
+}
+
+function guardrailItems(body: string): string[] {
+  return body
+    .split(/;\s*/)
+    .flatMap((part) => part.split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/))
+    .map((s) => s.trim().replace(/[.\s]+$/, ''))
+    .filter(Boolean);
+}
+
+function MissionBriefing({ parsed }: { parsed: MissionBriefingData }) {
+  const order = ['deliverable', 'objective', 'context', 'guardrails', 'package'];
+  const keys = order.filter((k) => parsed.blocks[k]?.body);
+  return (
+    <div className="space-y-5">
+      {keys.map((key) => {
+        const block = parsed.blocks[key]!;
+        if (key === 'guardrails') {
+          const items = guardrailItems(block.body);
+          return (
+            <div key={key}>
+              <span className="font-accent text-[10px] font-semibold uppercase tracking-[0.25em] text-primary-text block mb-1.5">{block.title}</span>
+              {items.length > 1 ? (
+                <ul className="list-disc pl-5 space-y-1 text-sm sm:text-base text-muted-foreground leading-relaxed">
+                  {items.map((item, i) => <li key={i}>{item}</li>)}
+                </ul>
+              ) : (
+                <p className="text-sm sm:text-base text-muted-foreground leading-relaxed break-words">{block.body}</p>
+              )}
+            </div>
+          );
+        }
+        if (key === 'package') {
+          return (
+            <p key={key} className="font-accent text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+              {block.title}: <span className="text-foreground">{block.body}</span>
+            </p>
+          );
+        }
+        return (
+          <div key={key} className="text-sm sm:text-base text-foreground leading-relaxed break-words">
+            <span className="font-accent text-[10px] font-semibold uppercase tracking-[0.25em] text-primary-text block mb-1.5">{block.title}</span>
+            {block.body}
+          </div>
+        );
+      })}
+      {parsed.notes.map((note, i) => (
+        <p key={i} className="text-sm text-muted-foreground leading-relaxed break-words">{note}</p>
+      ))}
+    </div>
+  );
+}
+
+export function StructuredBriefing({ description }: { description: string }) {
   const { sections, isStructured } = parseBriefing(description);
   if (!isStructured) {
+    const mission = parseMissionBriefing(description);
+    if (mission) return <MissionBriefing parsed={mission} />;
     return <div className="text-sm sm:text-base text-muted-foreground leading-relaxed whitespace-pre-wrap break-words">{description}</div>;
   }
   const [what, ...rest] = sections;
@@ -110,8 +230,12 @@ const getStatusIcon = (status: string) => {
 // ==========================================
 // WORKFLOW STEPS LIST (Shared Context)
 // ==========================================
-const WorkflowStepsList = ({ steps, names, currentTaskId, currentUserId }: any) => {
+export const WorkflowStepsList = ({ steps, names, currentTaskId, currentUserId }: any) => {
   if (!steps || steps.length === 0) return null;
+
+  const doneCount = steps.filter((s: any) => s.status === 'completed').length;
+  const activeStep = steps.find((s: any) => s.id === currentTaskId) || steps.find((s: any) => s.isCurrentStep);
+  const activeIndex = activeStep ? steps.indexOf(activeStep) : -1;
 
   return (
     <div className="space-y-4">
@@ -124,6 +248,11 @@ const WorkflowStepsList = ({ steps, names, currentTaskId, currentUserId }: any) 
           </Badge>
       </div>
 
+      <p className="px-1 sm:px-2 text-xs text-muted-foreground">
+        <span className="font-semibold text-foreground">{doneCount} of {steps.length} done</span>
+        {activeStep && <> · Step {String(activeIndex + 1).padStart(2, '0')} active</>}
+      </p>
+
       <div className="grid grid-cols-1 gap-3">
         {steps.map((step: any, idx: number) => {
           const isCurrent = step.id === currentTaskId;
@@ -134,24 +263,39 @@ const WorkflowStepsList = ({ steps, names, currentTaskId, currentUserId }: any) 
             email: step.assigneeEmail,
             role: step.assigneeRole 
           };
-          
+          const stepDeadline = safeDate(step.individualDeadline) || safeDate(step.deadline);
+          const isOverdue = !isDone && (step.status === 'overdue' || (stepDeadline ? isPast(stepDeadline) : false));
+
+          // Completed phases collapse to one line: the record is kept,
+          // the vertical cost is not. The eye lands on the active phase.
+          if (isDone) {
+            return (
+              <div key={step.id} className="flex items-center gap-3 rounded-lg border border-border/40 px-4 py-2.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span className="font-accent text-[10px] font-semibold text-muted-foreground shrink-0">{String(idx + 1).padStart(2, '0')}</span>
+                <p className="flex-1 min-w-0 truncate font-heading uppercase text-base leading-tight tracking-[0.02em] text-muted-foreground">{step.title}</p>
+                <span className="shrink-0 font-accent text-[10px] font-semibold uppercase tracking-[0.15em] text-emerald-600 dark:text-emerald-400">Done</span>
+              </div>
+            );
+          }
+
           return (
             <div key={step.id} className={`group/step relative rounded-lg border transition-all duration-500 ${isCurrent ? 'border-primary/60 dark:bg-primary/[0.04]' : 'border-border/60'}`}>
               <div className="p-4 sm:p-5 flex items-center gap-4 sm:gap-5">
-                <div className={`flex-shrink-0 h-10 w-10 sm:h-12 sm:w-12 rounded-lg flex items-center justify-center text-xs sm:text-sm font-accent font-semibold border ${isDone ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-400' : isCurrent ? 'bg-primary border-primary text-primary-foreground' : 'bg-muted border-transparent text-muted-foreground'}`}>
-                  {isDone ? '✓' : String(idx + 1).padStart(2, '0')}
+                <div className={`flex-shrink-0 h-10 w-10 sm:h-12 sm:w-12 rounded-lg flex items-center justify-center text-xs sm:text-sm font-accent font-semibold border ${isCurrent ? 'bg-primary border-primary text-primary-foreground' : 'bg-muted border-transparent text-muted-foreground'}`}>
+                  {String(idx + 1).padStart(2, '0')}
                 </div>
                 
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-1">
-                    <p className={`font-heading uppercase text-lg leading-tight tracking-[0.02em] ${isCurrent ? 'text-primary-text' : isDone ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground/80'}`}>
+                    <p className={`font-heading uppercase text-lg leading-tight tracking-[0.02em] ${isCurrent ? 'text-primary-text' : 'text-foreground/80'}`}>
                         {step.title}
                     </p>
-                    {isCurrent && <Badge className="bg-primary text-primary-foreground text-xs h-4.5 px-2 font-accent font-semibold animate-pulse">ACTIVE</Badge>}
+                    {isCurrent && <Badge className="bg-primary text-primary-foreground text-xs h-4.5 px-2 font-accent font-semibold animate-pulse">DO THIS ONE</Badge>}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-accent text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.15em]">
                     <span className="flex items-center gap-1.5 text-foreground bg-muted px-2.5 py-1 rounded-md border border-border/60"><Users className="h-3 w-3 text-primary-text" /> {assignee.name || 'Pending Assignment'}</span>
-                    <span className="flex items-center gap-1.5 border border-border px-2.5 py-1 rounded-md"><Clock className="h-3 w-3" /> {step.status}</span>
+                    <span className="flex items-center gap-1.5 border border-border px-2.5 py-1 rounded-md"><Clock className="h-3 w-3" /> {isOverdue ? `Overdue${stepDeadline ? ` · due ${format(stepDeadline, 'd MMM yyyy')}` : ''}` : step.status}</span>
                   </div>
                 </div>
 
@@ -319,6 +463,18 @@ function TaskCardImpl({ task, isOwner, isAdmin, currentUserId, onTaskUpdated, ex
   const completedSteps = steps.filter(s => s.status === 'completed').length;
   const syncPercentage = steps.length > 0 ? Math.round((completedSteps / steps.length) * 100) : 0;
 
+  // Deadline in words, not a ticking countdown: the date and the distance
+  // are what the reader acts on; seconds counting down are noise.
+  const deadlineDate = safeDate(task.deadline);
+  const deadlineDays = deadlineDate ? differenceInCalendarDays(deadlineDate, new Date()) : null;
+  const deadlineWords = !deadlineDate || deadlineDays === null
+    ? 'No deadline set'
+    : deadlineDays === 0
+      ? `Ends today · ${format(deadlineDate, 'd MMM yyyy')}`
+      : deadlineDays > 0
+        ? `Ends ${format(deadlineDate, 'd MMM yyyy')} · ${deadlineDays} day${deadlineDays === 1 ? '' : 's'} left`
+        : `Ended ${format(deadlineDate, 'd MMM yyyy')} · ${Math.abs(deadlineDays)} day${deadlineDays === -1 ? '' : 's'} overdue`;
+
   return (
     <>
     <div ref={cardRef} className={`group relative overflow-hidden rounded-lg border transition-all duration-300 bg-card ${isYourTurn ? 'border-primary/60 dark:bg-primary/[0.04]' : isCompleted ? 'border-emerald-500/30 bg-emerald-500/[0.03]' : 'border-border'}`} onClick={() => setExpandedTaskId(isExpanded ? null : task.id)}>
@@ -326,7 +482,7 @@ function TaskCardImpl({ task, isOwner, isAdmin, currentUserId, onTaskUpdated, ex
       {/* ── CARD HUD: Mission Timeline ── */}
       {task.workflowId && teamMembers.length > 0 && (
           <div className="border-b border-border/60 bg-muted/40 px-4 sm:px-8 py-6">
-              <WorkflowTeamContext members={teamMembers} currentUserId={currentUserId} />
+              <WorkflowTeamContext members={teamMembers} currentUserId={currentUserId} leadName={currentOp.name || undefined} />
           </div>
       )}
 
@@ -370,8 +526,8 @@ function TaskCardImpl({ task, isOwner, isAdmin, currentUserId, onTaskUpdated, ex
 
             <div className="grid grid-cols-[1.5fr_1fr_1fr] sm:grid-cols-3 divide-x divide-border/70 border-y border-border/70 py-3 sm:py-4">
               <div className="px-3 sm:px-5 first:pl-0 min-w-0 overflow-hidden">
-                <p className="font-accent text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.25em] mb-1.5 flex items-center gap-1.5 whitespace-nowrap"><Timer className="h-3 w-3 shrink-0 text-primary-text" /> Ends In</p>
-                <CountdownTimer expiryDate={task.deadline} hideLabel className="border-none bg-transparent p-0 font-accent text-[10px] sm:text-[13px] tracking-tight whitespace-nowrap max-w-full" />
+                <p className="font-accent text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.25em] mb-1.5 flex items-center gap-1.5 whitespace-nowrap"><Timer className="h-3 w-3 shrink-0 text-primary-text" /> Deadline</p>
+                <p className="font-heading text-base sm:text-lg leading-tight text-foreground">{deadlineWords}</p>
               </div>
               <div className="px-3 sm:px-5 min-w-0">
                 <p className="font-accent text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.25em] mb-1.5 flex items-center gap-1.5 whitespace-nowrap"><Target className="h-3 w-3 shrink-0 text-primary-text" /> Bounty</p>
@@ -380,6 +536,7 @@ function TaskCardImpl({ task, isOwner, isAdmin, currentUserId, onTaskUpdated, ex
               <div className="px-3 sm:px-5 min-w-0">
                 <p className="font-accent text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.25em] mb-1.5 flex items-center gap-1.5 whitespace-nowrap"><ActivityIcon className="h-3 w-3 shrink-0 text-primary-text" /> Sync</p>
                 <div className="flex items-center gap-2"><div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden"><div className="h-full bg-primary" style={{ width: `${syncPercentage}%` }} /></div><span className="text-xs font-code font-bold text-foreground/80">{syncPercentage}%</span></div>
+                {steps.length > 0 && <p className="mt-1 text-[11px] leading-tight text-muted-foreground">{completedSteps} of {steps.length} steps done</p>}
               </div>
             </div>
           </div>
@@ -782,6 +939,21 @@ export function AssignedTasks({ userId, initialTasks, initialTaskId }: { userId:
         </div>
         <Button variant="outline" size="icon" onClick={() => setManualRefresh(prev => prev + 1)} className="h-11 w-11 rounded-lg border-border bg-card hover:border-primary/50 transition-all group"><RefreshCw className={`h-5 w-5 group-hover:rotate-180 transition-transform duration-500 ${loading ? 'animate-spin' : ''}`} /></Button>
       </CardHeader>
+
+      {/* What needs the viewer now: the board is already sorted with the
+          current step first, so the top directive is the next action. */}
+      {!loading && normalized.length > 0 && (() => {
+        const next = normalized.find((t: any) => t.isCurrentStep) || normalized[0];
+        if (!next) return null;
+        const due = safeDate(next.deadline);
+        return (
+          <p className="px-1 -mt-4 mb-6 text-sm text-muted-foreground truncate">
+            <span className="font-accent text-[10px] font-semibold uppercase tracking-[0.25em] text-primary-text mr-2">Needs you now</span>
+            <span className="font-medium text-foreground">{next.title}</span>
+            {due && <span> · Due {format(due, 'd MMM yyyy')}</span>}
+          </p>
+        );
+      })()}
       
       {!loading && normalized.length > 0 && (
         <div className="flex flex-col sm:flex-row gap-4 mb-8 px-1 items-center">

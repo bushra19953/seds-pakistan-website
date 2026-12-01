@@ -1,7 +1,6 @@
 'use client';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { MessageSquare, Mail, Phone, Info, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
@@ -22,22 +21,20 @@ interface TeamMember {
 interface WorkflowTeamContextProps {
   members: TeamMember[];
   currentUserId: string;
+  /** The task's primary assignee, named on the summary line. */
+  leadName?: string;
 }
 
-export function WorkflowTeamContext({ members, currentUserId }: WorkflowTeamContextProps) {
+export function WorkflowTeamContext({ members, currentUserId, leadName }: WorkflowTeamContextProps) {
   // Sort members by sequence index
   const sortedMembers = [...members].sort((a, b) => a.sequenceIndex - b.sequenceIndex);
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h4 className="font-accent text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground flex items-center gap-2">
-          <Info className="h-3 w-3 text-primary-text" /> Mission Squad Context
-        </h4>
-        <Badge variant="outline" className="text-[9px] font-code border-border text-muted-foreground">
-          {members.length} UNITS ASSIGNED
-        </Badge>
-      </div>
+      <p className="font-accent text-[11px] font-semibold tracking-[0.15em] text-muted-foreground">
+        {members.length} assigned
+        {leadName && <> · Lead: <span className="text-foreground">{leadName}</span></>}
+      </p>
 
       <div className="relative flex items-center justify-between gap-2 py-4 px-2 overflow-x-auto no-scrollbar">
         {/* Connection Line */}
@@ -50,7 +47,7 @@ export function WorkflowTeamContext({ members, currentUserId }: WorkflowTeamCont
           const isPending = !isDone && !isActive;
 
           return (
-            <div key={member.uid} className="relative z-10 flex flex-col items-center gap-3 min-w-[80px]">
+            <div key={`${member.uid}-${member.sequenceIndex}`} className="relative z-10 flex flex-col items-center min-w-[80px]">
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -115,15 +112,6 @@ export function WorkflowTeamContext({ members, currentUserId }: WorkflowTeamCont
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
-
-              <div className="text-center space-y-0.5">
-                <p className={`font-accent text-[9px] font-semibold uppercase tracking-[0.15em] truncate max-w-[70px] ${isActive ? 'text-primary-text' : 'text-muted-foreground'}`}>
-                  {isYou ? 'YOU' : member.name.split(' ')[0]}
-                </p>
-                <p className="text-[8px] font-code text-muted-foreground/60 uppercase tracking-tighter">
-                  STEP {member.sequenceIndex + 1}
-                </p>
-              </div>
             </div>
           );
         })}

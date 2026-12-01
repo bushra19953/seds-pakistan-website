@@ -45,14 +45,21 @@ const safeDate = (d: any) => {
   } catch { return null; }
 };
 
-// One row of the submission progress indicator: what is done, what is left.
-function SubmissionStepRow({ done, label }: { done: boolean; label: string }) {
+// One row of the submission progress indicator: what is done, what is
+// left, and which single step is next. The next step is marked, not
+// implied — the reader should never have to work out where they are.
+function SubmissionStepRow({ done, current, label }: { done: boolean; current?: boolean; label: string }) {
   return (
     <div className="flex items-center gap-2.5">
       {done
         ? <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" aria-label="Done" />
-        : <span className="h-4 w-4 rounded-full border-2 border-muted-foreground/40 shrink-0" aria-hidden="true" />}
-      <span className={`text-xs font-semibold ${done ? 'text-foreground' : 'text-muted-foreground'}`}>{label}</span>
+        : current
+          ? <span className="h-4 w-4 rounded-full border-2 border-primary flex items-center justify-center shrink-0" aria-label="Next step"><span className="h-1.5 w-1.5 rounded-full bg-primary" /></span>
+          : <span className="h-4 w-4 rounded-full border-2 border-muted-foreground/40 shrink-0" aria-hidden="true" />}
+      <span className={`text-xs font-semibold ${done || current ? 'text-foreground' : 'text-muted-foreground'}`}>{label}</span>
+      {current && (
+        <span className="font-accent text-[9px] font-semibold uppercase tracking-[0.2em] text-primary-text bg-primary/10 border border-primary/30 rounded-full px-2 py-0.5">Do this next</span>
+      )}
     </div>
   );
 }
@@ -244,6 +251,12 @@ export function TaskReportForm({ task, canEdit, onTaskUpdated, onExpand, reportV
     : !fileDone
       ? 'To submit: attach a proof file.'
       : 'To submit: write your work report.';
+  // The one line under the Submit button: what is missing, or that
+  // nothing is. Submit is the primary action in both states; Save draft
+  // is the quiet one.
+  const missingLine = submitReady
+    ? 'Ready to submit'
+    : `Missing: ${[!fileDone ? 'proof file' : null, !reportDone ? 'work report' : null].filter(Boolean).join(' and ')}`;
   // Late-penalty warning for the pre-submit summary: the server deducts
   // penaltyPoints from the points a task is worth when it is approved after
   // its deadline (see src/lib/server/gamification-transaction.ts), never
@@ -370,8 +383,8 @@ export function TaskReportForm({ task, canEdit, onTaskUpdated, onExpand, reportV
                           {stepsDone} of 2 steps done{submitReady ? ' — ready to submit' : ''}
                         </label>
                         <div className="rounded-xl border border-border/80 bg-card p-3 space-y-2">
-                          <SubmissionStepRow done={fileDone} label={fileDone ? `Proof file attached (${attachedFileCount})` : 'Attach a proof file'} />
-                          <SubmissionStepRow done={reportDone} label="Work report written" />
+                          <SubmissionStepRow done={fileDone} current={!fileDone} label={fileDone ? `Proof file attached (${attachedFileCount})` : 'Attach a proof file'} />
+                          <SubmissionStepRow done={reportDone} current={fileDone && !reportDone} label="Work report written" />
                         </div>
                       </div>
 
@@ -410,10 +423,12 @@ export function TaskReportForm({ task, canEdit, onTaskUpdated, onExpand, reportV
                         disabled={isUpdating}
                       />
 
-                      {/* Two explicit actions. When the work is ready, "Submit for
-                          review" is the prominent primary button; otherwise
-                          "Save draft" leads and submit is disabled with the
-                          reason shown inline and in a tooltip. */}
+                      {/* Two explicit actions, Submit first in both states:
+                          it is the goal of the form. When the work is ready
+                          it is bright and live; until then it keeps the
+                          primary styling, disabled, with the missing line
+                          directly under it. Save draft is the quiet
+                          secondary in both states. */}
                       <div className="space-y-3 pt-1">
                         {submitReady ? (
                           <>
@@ -423,6 +438,7 @@ export function TaskReportForm({ task, canEdit, onTaskUpdated, onExpand, reportV
                               className="w-full h-14 bg-gradient-to-r from-emerald-500 to-cyan-500 text-black font-black uppercase tracking-[0.15em] text-sm rounded-xl shadow-lg shadow-emerald-500/20 hover:shadow-emerald-500/40 hover:brightness-110 transition-all border border-border animate-pulse ring-2 ring-emerald-400 ring-offset-2 ring-offset-black">
                               Submit for review
                             </SubmitButton>
+                            <p className="text-xs font-semibold text-emerald-400 leading-relaxed">{missingLine}</p>
                             <Button variant="outline" onClick={handleDraftSave} disabled={isUpdating || filesUploading}
                               className="w-full h-11 rounded-xl text-xs font-black uppercase tracking-[0.15em] text-muted-foreground border-border/60">
                               Save draft
@@ -430,10 +446,6 @@ export function TaskReportForm({ task, canEdit, onTaskUpdated, onExpand, reportV
                           </>
                         ) : (
                           <>
-                            <Button onClick={handleDraftSave} disabled={isUpdating || filesUploading}
-                              className="w-full h-12 bg-gradient-to-r from-emerald-500 to-cyan-500 text-black font-black uppercase tracking-[0.15em] text-xs rounded-xl shadow-lg shadow-emerald-500/15 hover:shadow-emerald-500/30 hover:brightness-110 transition-all border border-border">
-                              {isUpdating ? 'Saving...' : 'Save draft'}
-                            </Button>
                             <TooltipProvider>
                               <Tooltip>
                                 <TooltipTrigger asChild>
@@ -441,7 +453,7 @@ export function TaskReportForm({ task, canEdit, onTaskUpdated, onExpand, reportV
                                     <SubmitButton isSubmitting={false} isSuccess={false}
                                       aria-label="Submit for review (finish the steps above first)"
                                       disabled
-                                      className="w-full h-12 rounded-xl text-xs font-black uppercase tracking-[0.15em] border border-border/60 bg-muted/40 text-muted-foreground cursor-not-allowed">
+                                      className="w-full h-12 rounded-xl text-xs font-black uppercase tracking-[0.15em] bg-gradient-to-r from-emerald-500 to-cyan-500 text-black opacity-50 cursor-not-allowed border border-border">
                                       Submit for review
                                     </SubmitButton>
                                   </span>
@@ -451,7 +463,11 @@ export function TaskReportForm({ task, canEdit, onTaskUpdated, onExpand, reportV
                                 </TooltipContent>
                               </Tooltip>
                             </TooltipProvider>
-                            <p className="text-xs text-muted-foreground leading-relaxed">{missingHint}</p>
+                            <p className="text-xs text-muted-foreground leading-relaxed">{missingLine}</p>
+                            <Button variant="outline" onClick={handleDraftSave} disabled={isUpdating || filesUploading}
+                              className="w-full h-11 rounded-xl text-xs font-black uppercase tracking-[0.15em] text-muted-foreground border-border/60">
+                              {isUpdating ? 'Saving...' : 'Save draft'}
+                            </Button>
                           </>
                         )}
                       </div>

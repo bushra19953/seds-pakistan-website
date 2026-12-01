@@ -11,7 +11,7 @@ import { statusExemptsOverdue } from '@/lib/deadline-fairness';
 import { useAuthorization } from '@/hooks/use-authorization';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ClipboardList, ChevronDown, ChevronUp, AlertCircle, Clock, CheckCircle2, Target, Zap, Timer, AlertTriangle, RefreshCw, Users, ExternalLink, Filter, LayoutGrid, List, Pencil, MessageSquare, MessageCircle, Github, Phone, Mail, Activity as ActivityIcon, Send } from 'lucide-react';
+import { ClipboardList, ChevronDown, ChevronUp, AlertCircle, Clock, CheckCircle2, Target, Zap, Timer, AlertTriangle, RefreshCw, Users, ExternalLink, Filter, LayoutGrid, List, Pencil, MessageSquare, MessageCircle, Github, Phone, Mail, Activity as ActivityIcon, Send, ArrowRightLeft } from 'lucide-react';
 import { differenceInHours, differenceInCalendarDays, isPast, format } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
 import { StatusBadge, getStatusConfig } from '@/components/ui/status-badge';
@@ -23,6 +23,7 @@ import dynamic from 'next/dynamic';
 import ErrorBoundary from '@/components/error-boundary';
 import { loadWorkflowContext } from './workflow-context';
 import { TaskDetailDialog } from './task-detail-dialog';
+import { DelegateTaskDialog } from './delegate-task-dialog';
 import { TaskReportForm } from './task-report-form';
 import { WorkflowTeamContext } from './workflow-team-context';
 import ProofSubmissionDrawer from './proof-submission-drawer';
@@ -349,6 +350,13 @@ function TaskCardImpl({ task, isOwner, isAdmin, currentUserId, onTaskUpdated, ex
   const silentDays = Math.floor(silentHours / 24);
   const isSilent = !isCompleted && task.status !== 'submitted-for-review' && silentHours >= 48;
   const viewerIsAssignee = taskAssigneeIds.includes(String(currentUserId));
+  // Delegate CTA on the card itself: mirrors the task detail dialog's
+  // condition exactly (task-detail-dialog.tsx: isAssignee &&
+  // !task.orchestration && task.status !== 'completed'), with
+  // viewerIsAssignee standing in for isAssignee — both resolve the
+  // viewer's uid against assigneeIds, falling back to assigneeId.
+  const canDelegate = viewerIsAssignee && !(task as any).orchestration && task.status !== 'completed';
+  const [showDelegateDialog, setShowDelegateDialog] = useState(false);
   // Check-in state: records that the assignee is on the task without changing
   // its report, status, or files. The PATCH sends the report back unchanged,
   // and the server stamps updatedAt, which resets the silence clock.
@@ -568,6 +576,18 @@ function TaskCardImpl({ task, isOwner, isAdmin, currentUserId, onTaskUpdated, ex
           </div>
         </div>
 
+        {/* ── DELEGATE: the next action sits on the card, no need to open
+            the task first. Same amber CTA as the detail dialog, card height. ── */}
+        {canDelegate && (
+          <Button
+            onClick={(e) => { e.stopPropagation(); setShowDelegateDialog(true); }}
+            className="mt-5 w-full h-12 bg-gradient-to-r from-amber-500 to-orange-500 text-black hover:from-amber-400 hover:to-orange-400 font-black uppercase tracking-widest text-xs sm:text-sm rounded-xl shadow-lg shadow-orange-950/30"
+          >
+            <ArrowRightLeft className="h-4 w-4 sm:h-5 sm:w-5 mr-2" /> Delegate This Mission
+            <span className="ml-2 normal-case tracking-normal font-bold text-black/70 text-xs hidden sm:inline">Break it into steps for your team, one click</span>
+          </Button>
+        )}
+
         {/* ── PERSONNEL ── */}
         <div className="mt-6 pt-6 border-t border-border/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
             <div className="flex items-center gap-3 min-w-0">
@@ -695,6 +715,17 @@ function TaskCardImpl({ task, isOwner, isAdmin, currentUserId, onTaskUpdated, ex
       </div>
     </div>
 
+    {canDelegate && (
+      <DelegateTaskDialog
+        open={showDelegateDialog}
+        onOpenChange={setShowDelegateDialog}
+        taskId={task.id}
+        taskTitle={task.title}
+        taskDescription={task.description}
+        totalPoints={task.points || 0}
+        onDelegated={() => { onTaskUpdated?.(); }}
+      />
+    )}
 
     </>
   );

@@ -24,7 +24,7 @@ import { RocketLoader } from '@/components/ui/rocket-loader';
 import {
   Edit3, Save, X, Rocket, ArrowRight, Github, Linkedin, User, Shield,
   LogOut, AlertTriangle, RefreshCw, ExternalLink, Camera, Link as LinkIcon,
-  MapPin, Calendar, BookOpen, Trophy, Zap, Activity, CheckCircle, AlertCircle, Users,
+  Calendar, BookOpen, Trophy, Zap, Activity, CheckCircle, AlertCircle, Users,
   Ticket, ShoppingBag, Clock, CheckCircle2, XCircle, Package
 } from 'lucide-react';
 
@@ -93,6 +93,27 @@ interface ProfileData {
 }
 
 // ── Orders Tab Sub-Component ───────────────────────────────────────────────────
+/** Format an eventsAttended date (Firestore Timestamp shape, ISO string, or Date) as "1 Mar 2026". Returns '' when missing. */
+function formatEventDate(value: any): string {
+  if (!value) return '';
+  try {
+    let date: Date | null = null;
+    if (value instanceof Date) {
+      date = value;
+    } else if (typeof value === 'object' && typeof value.seconds === 'number') {
+      date = new Date(value.seconds * 1000);
+    } else if (typeof value === 'object' && typeof value._seconds === 'number') {
+      date = new Date(value._seconds * 1000);
+    } else {
+      date = new Date(value);
+    }
+    if (!date || Number.isNaN(date.getTime())) return '';
+    return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  } catch {
+    return '';
+  }
+}
+
 function OrdersTab({ uid }: { uid: string }) {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -258,6 +279,7 @@ export function OptimizedProfile({
   const [form, setForm] = useState<any>({});
   const [refreshingPhoto, setRefreshingPhoto] = useState(false);
   const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [bioExpanded, setBioExpanded] = useState(false);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
   const taskIdParam = searchParams.get('task');
   const editFormRef = useRef<(() => any) | null>(null);
@@ -637,16 +659,10 @@ export function OptimizedProfile({
               <h1 className="text-3xl md:text-5xl font-heading font-bold text-foreground md:text-white tracking-[0.02em] mb-2">
                 {profile?.displayName || 'Unknown User'}
               </h1>
-              <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-                {chapter?.name && (
-                  <Badge variant="outline" className="bg-transparent text-muted-foreground border-border gap-1 pl-2">
-                    <MapPin className="h-3 w-3 text-primary-text" /> {chapter.name}
-                  </Badge>
-                )}
-
-                <Badge variant="outline" className="bg-primary/10 text-primary-text border-primary/30 gap-1 pl-2 uppercase">
-                  <Shield className="h-3 w-3" /> {profile?.customGrantTitle || getRoleDisplayName(profile?.role, uid)}
-                </Badge>
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                {chapter?.name && <span>{chapter.name}</span>}
+                {chapter?.name && <span aria-hidden="true" className="text-muted-foreground/50">·</span>}
+                <span>{profile?.customGrantTitle || getRoleDisplayName(profile?.role, uid)}</span>
                 {(() => {
                   // Custom role marker (consumers Surface 5): when the
                   // displayed title is a validated custom definition —
@@ -662,7 +678,7 @@ export function OptimizedProfile({
                     <CustomRoleMarker />
                   ) : null;
                 })()}
-              </div>
+              </p>
             </div>
           </div>
 
@@ -717,16 +733,19 @@ export function OptimizedProfile({
             <div className="flex-1 px-3 py-4 text-center min-w-0">
               <div className="font-accent text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-1.5">Points</div>
               <div className="font-heading text-4xl leading-none text-primary-text tabular-nums">{profile?.points || 0}</div>
+              <div className="mt-1.5 text-[10px] leading-tight text-muted-foreground">earned from completed missions</div>
             </div>
             <div className="w-px bg-border shrink-0" />
             <div className="flex-1 px-3 py-4 text-center min-w-0">
               <div className="font-accent text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-1.5">Efficiency</div>
               <div className="font-heading text-4xl leading-none text-foreground tabular-nums">{efficiency}%</div>
+              <div className="mt-1.5 text-[10px] leading-tight text-muted-foreground">tasks finished on time</div>
             </div>
             <div className="w-px bg-border shrink-0" />
             <div className="flex-1 px-3 py-4 text-center min-w-0">
               <div className="font-accent text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-1.5">Hours</div>
               <div className="font-heading text-4xl leading-none text-foreground tabular-nums">{profile?.totalHoursWorked || 0}h</div>
+              <div className="mt-1.5 text-[10px] leading-tight text-muted-foreground">hours logged on tasks</div>
             </div>
           </div>
 
@@ -734,7 +753,10 @@ export function OptimizedProfile({
           {isOwnProfile && (
             <div className="space-y-4">
               <VacationToggle />
-              <div className="flex justify-center">
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
+                <span className="flex items-center gap-2 font-accent text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">
+                  <Trophy className="h-3.5 w-3.5 text-primary-text" /> Competitions
+                </span>
                 <SubmitCompetition />
               </div>
             </div>
@@ -747,11 +769,11 @@ export function OptimizedProfile({
                 <User className="h-4 w-4 text-primary-text" /> Identity
               </CardTitle>
             </CardHeader>
-            <CardContent className="pt-6 space-y-6">
+            <CardContent className="pt-4 space-y-3">
               {/* About */}
               <div>
                 <h4 className="font-accent text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-2">Details</h4>
-                <dl className="space-y-2 text-sm">
+                <dl className="space-y-1.5 text-sm">
                   {profile?.university && (
                     <div className="flex justify-between">
                       <dt className="text-muted-foreground">University</dt>
@@ -779,33 +801,56 @@ export function OptimizedProfile({
                 </dl>
               </div>
               <Separator className="bg-muted" />
-              {/* Bio */}
-              {profile?.bio && (
-                <div className="prose prose-sm dark:prose-invert max-w-none">
-                  <h4 className="font-accent text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-2">Bio</h4>
-                  <p className="text-muted-foreground leading-relaxed font-body">
-                    {profile.bio}
-                  </p>
-                </div>
-              )}
+              {/* Bio: collapsed shows only the first sentence, faded at
+                  the cut, so the panel reads in seconds; Read more opens
+                  the full text in place. */}
+              {profile?.bio && (() => {
+                const bioText = String(profile.bio);
+                const sentenceMatch = bioText.match(/^[\s\S]*?[.!?](?=\s|$)/);
+                const firstSentence = sentenceMatch ? sentenceMatch[0].trim() : bioText;
+                const bioIsLong = firstSentence.length < bioText.trim().length;
+                return (
+                  <div className="prose prose-sm dark:prose-invert max-w-none">
+                    <h4 className="font-accent text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-2">Bio</h4>
+                    {bioExpanded || !bioIsLong ? (
+                      <p className="text-muted-foreground leading-relaxed font-body">{bioText}</p>
+                    ) : (
+                      <div className="relative">
+                        <p className="text-muted-foreground leading-relaxed font-body line-clamp-2">{firstSentence}</p>
+                        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-gradient-to-t from-card to-transparent" />
+                      </div>
+                    )}
+                    {bioIsLong && (
+                      <button
+                        type="button"
+                        onClick={() => setBioExpanded((v) => !v)}
+                        className="mt-1 text-xs font-medium text-primary-text hover:underline"
+                      >
+                        {bioExpanded ? 'Show less' : 'Read more'}
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
 
               <Separator className="bg-muted" />
 
-              {/* Skills */}
-              <div>
-                <h4 className="font-accent text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-3">Capabilities</h4>
-                <div className="flex flex-wrap gap-2">
-                  {(profileData?.skills || []).map((s: any) => (
-                    <Badge key={s.id} variant="outline" className="bg-transparent border-border text-muted-foreground font-normal">
-                      {s.name}
-                    </Badge>
-                  ))}
-                  {(profileData?.skills || []).length === 0 && <p className="text-sm text-muted-foreground italic">No skills calibrated.</p>}
+              {/* Skills: the whole section is hidden until the member has calibrated skills. */}
+              {(profileData?.skills || []).length > 0 && (
+                <div>
+                  <h4 className="font-accent text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-3">Capabilities</h4>
+                  <div className="flex flex-wrap gap-2">
+                    {(profileData?.skills || []).map((s: any) => (
+                      <Badge key={s.id} variant="outline" className="bg-transparent border-border text-muted-foreground font-normal">
+                        {s.name}
+                      </Badge>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Socials */}
-              <div className="flex gap-2 pt-2">
+              <div className="flex gap-2">
                 {profile?.githubUrl && (
                   <Link href={profile.githubUrl} target="_blank" className="flex-1">
                     <Button variant="outline" size="sm" className="w-full gap-2 border-border hover:border-primary/50 hover:text-primary-text">
@@ -825,19 +870,19 @@ export function OptimizedProfile({
               <Separator className="bg-muted" />
 
               <div>
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center justify-between mb-2">
                   <h4 className="font-accent text-[10px] uppercase tracking-[0.25em] text-muted-foreground">Events Attended</h4>
                   <Badge variant="secondary" className="bg-primary/10 text-primary-text hover:bg-primary/20 text-[10px]">
                     {deduplicatedEventsAttended.length}
                   </Badge>
                 </div>
 
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {deduplicatedEventsAttended.length > 0 ? (
                     deduplicatedEventsAttended.slice(0, 3).map((event: any) => (
                       <Link key={event.eventId} href={`/events/ticket/${event.ticketId}`}>
-                        <div className="flex items-center gap-3 p-2 rounded-lg border border-border/70 hover:border-primary/40 transition-colors group">
-                          <div className="h-10 w-10 shrink-0 rounded bg-muted/50 flex items-center justify-center border border-border group-hover:border-primary/50 overflow-hidden relative">
+                        <div className="flex items-center gap-3 px-2 py-1.5 rounded-lg border border-border/70 hover:border-primary/40 transition-colors group">
+                          <div className="h-9 w-9 shrink-0 rounded bg-muted/50 flex items-center justify-center border border-border group-hover:border-primary/50 overflow-hidden relative">
                             {event.uniqueTicketUrl ? (
                               <Image
                                 src={event.uniqueTicketUrl}
@@ -852,7 +897,9 @@ export function OptimizedProfile({
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium text-foreground truncate">{event.eventTitle}</p>
-                            <p className="text-[10px] text-muted-foreground font-mono truncate">{event.ticketId}</p>
+                            {formatEventDate(event.attendedAt) ? (
+                              <p className="text-[10px] text-muted-foreground truncate">{formatEventDate(event.attendedAt)}</p>
+                            ) : null}
                           </div>
                           <ArrowRight className="h-3 w-3 text-muted-foreground group-hover:text-primary-text transition-colors shrink-0" />
                         </div>
@@ -877,10 +924,9 @@ export function OptimizedProfile({
 
           {/* Legal / Warnings Small */}
           {(isOwnProfile || sectionStatuses?.warnings?.success === false) && (
-            <Card className="border-border bg-card">
-              <CardContent className="p-4 space-y-2">
+            <div className="rounded-lg border border-border/60 px-4 py-3 space-y-2">
                 {/* Terms Status */}
-                <div className="flex items-center justify-between text-sm">
+                <div className="flex items-center justify-between text-xs">
                   <span className="text-muted-foreground">Legal Consent</span>
                   {profile?.termsAccepted ? (
                     <span className="text-green-500 flex items-center gap-1 font-medium text-xs"><CheckCircle className="h-3 w-3" /> Active</span>
@@ -900,8 +946,7 @@ export function OptimizedProfile({
                     <p className="text-xs text-muted-foreground">Check Mission Control for details.</p>
                   </div>
                 )}
-              </CardContent>
-            </Card>
+            </div>
           )}
         </div>
 
@@ -911,18 +956,33 @@ export function OptimizedProfile({
             <TabsList className="w-full justify-start bg-card border border-border p-1.5 h-auto rounded-lg mb-6 gap-2 flex-wrap">
               <TabsTrigger value="mission-control" className="flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground text-muted-foreground hover:text-foreground py-2.5 px-4 rounded-md transition-all font-heading tracking-wide">
                 <Zap className="h-4 w-4" /> Mission Control
+                {typeof tasks?.length === 'number' && tasks.length > 0 && (
+                  <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground/10 px-1 font-accent text-[10px] font-semibold leading-none">{tasks.length}</span>
+                )}
               </TabsTrigger>
               <TabsTrigger value="my-team" className="flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground text-muted-foreground hover:text-foreground py-2.5 px-4 rounded-md transition-all font-heading tracking-wide">
                 <Users className="h-4 w-4" /> My Team
+                {typeof profileData?.myTeam?.length === 'number' && profileData.myTeam.length > 0 && (
+                  <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground/10 px-1 font-accent text-[10px] font-semibold leading-none">{profileData.myTeam.length}</span>
+                )}
               </TabsTrigger>
               <TabsTrigger value="projects" className="flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground text-muted-foreground hover:text-foreground py-2.5 px-4 rounded-md transition-all font-heading tracking-wide">
                 <Rocket className="h-4 w-4" /> Projects
+                {typeof projects?.length === 'number' && projects.length > 0 && (
+                  <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground/10 px-1 font-accent text-[10px] font-semibold leading-none">{projects.length}</span>
+                )}
               </TabsTrigger>
               <TabsTrigger value="certificates" className="flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground text-muted-foreground hover:text-foreground py-2.5 px-4 rounded-md transition-all font-heading tracking-wide">
                 <Trophy className="h-4 w-4" /> Credentials
+                {typeof certificates?.length === 'number' && certificates.length > 0 && (
+                  <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground/10 px-1 font-accent text-[10px] font-semibold leading-none">{certificates.length}</span>
+                )}
               </TabsTrigger>
               <TabsTrigger value="tickets" className="flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground text-muted-foreground hover:text-foreground py-2.5 px-4 rounded-md transition-all font-heading tracking-wide">
                 <Ticket className="h-4 w-4" /> Tickets
+                {groupedTickets.length > 0 && (
+                  <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground/10 px-1 font-accent text-[10px] font-semibold leading-none">{groupedTickets.length}</span>
+                )}
               </TabsTrigger>
               <TabsTrigger value="orders" className="flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground text-muted-foreground hover:text-foreground py-2.5 px-4 rounded-md transition-all font-heading tracking-wide">
                 <ShoppingBag className="h-4 w-4" /> Orders

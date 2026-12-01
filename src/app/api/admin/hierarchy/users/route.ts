@@ -48,13 +48,23 @@ export async function GET(request: NextRequest) {
         });
         const userIds = visibleDocs.map(d => d.id);
 
-        // Fetch ALL relationships for these users (many-to-many)
-        const relationshipsMap: Record<string, Array<{ managerId: string; type: 'direct' | 'dotted' }>> = {};
+        // Perf (speed pass 2026-12-01): the three legs below depend
+        // only on userIds, so they run concurrently, and the 30-doc
+        // 'in' chunks inside the two Firestore legs run in parallel
+        // instead of one awaited query at a time (~9 + ~9 sequential
+        // round trips for the full chart). Every chunk writes disjoint
+        // map keys, so the resulting maps are identical to the old
+        // sequential build.
+        const chunksOf30 = (ids: string[]): string[][] => {
+            const out: string[][] = [];
+            for (let i = 0; i < ids.length; i += 30) out.push(ids.slice(i, i + 30));
+            return out;
+        };
 
-        if (userIds.length > 0) {
-            const batchSize = 30;
-            for (let i = 0; i < userIds.length; i += batchSize) {
-                const batch = userIds.slice(i, i + batchSize);
+        // Fetch ALL relationships for these users (many-to-many)
+        const relationshipsPromise = (async () => {
+            const relationshipsMap: Record<string, Array<{ managerId: string; type: 'direct' | 'dotted' }>> = {};
+            await Promise.all(chunksOf30(userIds).map(async (batch) => {
                 const relSnapshot = await db.collection('reporting_relationships')
                     .where('subordinateId', 'in', batch)
                     .get();
@@ -69,17 +79,16 @@ export async function GET(request: NextRequest) {
                         type: data.type || 'direct'
                     });
                 });
-            }
-        }
+            }));
+            return relationshipsMap;
+        })();
 
         // Fetch grant expiries for these users (expiry-ui plan 5.2):
         // roles/{uid}.expiresAt (contracts 2.2) surfaced read-side as an
         // ISO string under `roleExpiresAt`, null when no expiring grant.
-        const roleExpiresMap: Record<string, string | null> = {};
-        if (userIds.length > 0) {
-            const batchSize = 30;
-            for (let i = 0; i < userIds.length; i += batchSize) {
-                const batch = userIds.slice(i, i + batchSize);
+        const roleExpiresPromise = (async () => {
+            const roleExpiresMap: Record<string, string | null> = {};
+            await Promise.all(chunksOf30(userIds).map(async (batch) => {
                 const rolesSnap = await db.collection('roles')
                     .where('__name__', 'in', batch)
                     .get();
@@ -94,14 +103,18 @@ export async function GET(request: NextRequest) {
                     if (raw instanceof Date) { roleExpiresMap[roleDoc.id] = raw.toISOString(); return; }
                     roleExpiresMap[roleDoc.id] = null;
                 });
-            }
-        }
+            }));
+            return roleExpiresMap;
+        })();
 
         // Contact doorway: email no longer lives on the user record;
         // resolve the listed users' addresses in one batch through
         // the gated contact records (Firebase Auth fallback).
-        const emailMap = await resolveUserEmails(db, userIds)
-            .catch(() => new Map<string, string>());
+        const [relationshipsMap, roleExpiresMap, emailMap] = await Promise.all([
+            relationshipsPromise,
+            roleExpiresPromise,
+            resolveUserEmails(db, userIds).catch(() => new Map<string, string>()),
+        ]);
 
         const users = visibleDocs.map(doc => {
             const data = doc.data();

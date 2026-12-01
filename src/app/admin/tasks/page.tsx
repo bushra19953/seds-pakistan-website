@@ -462,6 +462,35 @@ function AdminTasksPageInner() {
     }
   };
 
+  // Perf (speed pass 2026-12-01): after a successful mutation this
+  // page used to refetch the whole current page (100 tasks) before
+  // settling. The mutation responses already carry what the row
+  // needs: PATCH returns taskAfter (the full post-write doc), and the
+  // DELETE handlers remove exactly the requested docs. Patching rows
+  // in place produces the identical visible list — the filteredTasks
+  // memo re-applies every client filter to the patched rows — without
+  // the extra full-page round trip. Callers fall back to fetchTasks()
+  // whenever a response lacks the data to settle locally.
+  const applyTaskAfterToRow = (taskId: string, taskAfter: any): boolean => {
+    if (!taskAfter || typeof taskAfter !== 'object') return false;
+    const row = {
+      ...taskAfter,
+      id: taskId,
+      deadline: toDate(taskAfter.deadline),
+      individualDeadline: toDate(taskAfter.individualDeadline),
+      createdAt: toDate(taskAfter.createdAt),
+      updatedAt: toDate(taskAfter.updatedAt),
+    };
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? ({ ...t, ...row } as any) : t)));
+    return true;
+  };
+
+  const removeTaskRowsLocally = (ids: Iterable<string>) => {
+    const drop = new Set(ids);
+    if (drop.size === 0) return;
+    setTasks((prev) => prev.filter((t) => !drop.has(t.id)));
+  };
+
   // Runs the deadline checker on demand and reports what it actually did.
   // The API returns one of:
   //  - { success: true, processed, warningsIssued, blacklistsTriggered } when it acted
@@ -767,8 +796,8 @@ function AdminTasksPageInner() {
       if (!res.ok) throw new Error('Failed to delete tasks');
       const data = await res.json();
       toast({ title: 'Tasks Deleted', description: `Successfully deleted ${data.deletedCount} tasks.` });
+      removeTaskRowsLocally(selectedTaskIds);
       setSelectedTaskIds(new Set());
-      fetchTasks(); // Refresh list
     } catch (e: any) {
       toast({ variant: 'destructive', title: 'Error', description: e.message });
     } finally {
@@ -794,7 +823,7 @@ function AdminTasksPageInner() {
         throw new Error(err.error || 'Failed to delete task');
       }
       toast({ title: "Task Deleted", description: "Task has been successfully deleted." });
-      fetchTasks();
+      removeTaskRowsLocally([taskId]);
     } catch (error) {
       console.error('Error deleting task:', error);
       toast({ variant: "destructive", title: "Error", description: "Failed to delete task." });
@@ -827,7 +856,7 @@ function AdminTasksPageInner() {
           ? 'Completion approved. Points and badge awarded.'
           : 'Completion approved.',
       });
-      fetchTasks();
+      if (!applyTaskAfterToRow(taskId, data?.taskAfter)) fetchTasks();
     } catch (error: any) {
       console.error('Error approving task:', error);
       toast({ variant: 'destructive', title: 'Error', description: error.message || 'Failed to approve task.' });
@@ -860,8 +889,9 @@ function AdminTasksPageInner() {
         throw new Error(err.error || 'Failed to request revisions');
       }
 
+      const data = await res.json().catch(() => null);
       toast({ title: 'Revisions Requested', description: 'Task returned to the assignee with the new deadline.' });
-      fetchTasks();
+      if (!applyTaskAfterToRow(taskId, data?.taskAfter)) fetchTasks();
     } catch (error: any) {
       console.error('Error requesting revisions:', error);
       toast({ variant: 'destructive', title: 'Error', description: error.message || 'Failed to request revisions.' });
@@ -969,11 +999,41 @@ function AdminTasksPageInner() {
             : '';
           throw new Error(detailText || err.error || 'Failed to update task fields');
         }
+        var workflowPatchData: any = await taskRes.json().catch(() => null);
       }
 
       toast({ title: 'Task Updated', description: 'Task fields and workflow steps updated successfully.' });
       setIsDialogOpen(false);
-      fetchTasks();
+      // Perf (speed pass 2026-12-01): settle the list locally — the
+      // master row from the PATCH response's taskAfter, existing step
+      // rows from the payload just saved, removed steps dropped. A
+      // save that CREATED steps falls back to a refetch: new step ids
+      // are minted server-side and are not in the response.
+      const hasNewSteps = steps.some((s) => !(typeof s.id === 'string' && s.id.trim().length > 0));
+      if (!hasNewSteps && editingTask?.id && applyTaskAfterToRow(editingTask.id, workflowPatchData?.taskAfter)) {
+        const drop = new Set(removedStepIds);
+        setTasks((prev) =>
+          prev
+            .filter((t) => !drop.has(t.id))
+            .map((t) => {
+              const idx = steps.findIndex((x) => x.id === t.id);
+              if (idx < 0) return t;
+              const s: any = steps[idx];
+              return {
+                ...t,
+                title: s.title?.trim() || `${vals.title || 'Workflow Task'} · Step ${idx + 1}`,
+                description: s.description || '',
+                assigneeId: s.assigneeId,
+                assigneeIds: Array.isArray(s.assigneeIds) ? [...s.assigneeIds] : (t as any).assigneeIds,
+                stepSpecificBadgeId: s.stepSpecificBadgeId || null,
+                resources: Array.isArray(s.resources) ? [...s.resources] : t.resources,
+                individualDeadline: s.individualDeadlineIso ? new Date(s.individualDeadlineIso) : t.individualDeadline,
+              } as any;
+            })
+        );
+      } else {
+        fetchTasks();
+      }
     } catch (e: any) {
       console.error('Error updating workflow steps:', e);
       toast({ variant: 'destructive', title: 'Error', description: e?.message || 'Failed to update workflow steps.' });
@@ -1013,6 +1073,10 @@ function AdminTasksPageInner() {
       return;
     }
 
+    // Perf (speed pass 2026-12-01): set true when the save's response
+    // settles the list locally, so the shared refetch at the end of
+    // this handler can be skipped.
+    let listSettledLocally = false;
     try {
       // Optimistic UI: close dialog immediately and apply local state updates
       const previousTasks = [...tasks];
@@ -1096,6 +1160,11 @@ function AdminTasksPageInner() {
         }
 
         const data = await res.json();
+        // Settle the row from the response's taskAfter; the optimistic
+        // patch above already matches it when taskAfter is absent, so
+        // either way no refetch is needed.
+        applyTaskAfterToRow(editingTask.id, data?.taskAfter);
+        listSettledLocally = true;
         toast({
           title: "Task Updated",
           description: data.badgeAwarded
@@ -1181,6 +1250,12 @@ function AdminTasksPageInner() {
         const createdData = await res.json();
         if (createdData?.deduped) {
           console.log('Task create deduplicated, reused task', createdData?.created?.[0]?.id);
+        } else if (createdData?.created?.[0]?.id) {
+          // Swap the optimistic temp id for the server-minted id; the
+          // row's content already matches what was created.
+          const realId = String(createdData.created[0].id);
+          setTasks((prev) => prev.map((t) => (t.id === optimisticTask.id ? ({ ...t, id: realId } as any) : t)));
+          listSettledLocally = true;
         }
         toast({
           title: "Task Created",
@@ -1190,8 +1265,9 @@ function AdminTasksPageInner() {
         });
       }
 
-      // Re-sync with server data to replace any optimistic entries
-      fetchTasks();
+      // Re-sync with server data only when the save did not settle
+      // the list locally (e.g. a deduplicated create).
+      if (!listSettledLocally) fetchTasks();
     } catch (error) {
       console.error('Error saving task:', error);
       toast({

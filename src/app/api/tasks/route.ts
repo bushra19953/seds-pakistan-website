@@ -1095,9 +1095,17 @@ async function handleUpdate(request: NextRequest): Promise<NextResponse> {
         return NextResponse.json({ error: 'Cannot save workflow steps: the edited task has no workflowId' }, { status: 400 });
       }
       // Validate every step assignee like the create flow does.
-      for (const s of stepWrites) {
-        const statusCheck = await validateUserStatus(String(s.assigneeId), userStatusCache);
+      // Perf (speed pass 2026-12-01): the checks are independent and
+      // the per-request cache stores promises, so run them in
+      // parallel; the first invalid step IN STEP ORDER still produces
+      // the error, exactly as the sequential loop did.
+      const stepStatusChecks = await Promise.all(
+        stepWrites.map((s) => validateUserStatus(String(s.assigneeId), userStatusCache))
+      );
+      for (let i = 0; i < stepWrites.length; i++) {
+        const statusCheck = stepStatusChecks[i];
         if (!statusCheck.isValid) {
+          const s = stepWrites[i];
           const userName = (await resolveUserDisplayName(String(s.assigneeId))) || s.assigneeId;
           return NextResponse.json({
             error: 'Cannot assign workflow steps to invalid users',
@@ -1111,9 +1119,16 @@ async function handleUpdate(request: NextRequest): Promise<NextResponse> {
       // hard ceiling, never a realistic truncation.
       let nextSeq = 0;
       const existingStepsSnap = await db.collection('tasks').where('workflowId', '==', workflowId).limit(500).get();
+      // Perf (speed pass 2026-12-01): the per-step existence/workflow
+      // guard below reads from THIS snapshot instead of a separate
+      // stepRef.get() per step — the snapshot already holds every
+      // step doc of the workflow, so the guard outcome is identical
+      // and a save no longer pays one read per step.
+      const existingStepDataById = new Map<string, Record<string, any>>();
       for (const d of existingStepsSnap.docs) {
         const seq = Number((d.data() as any).sequenceIndex);
         if (!Number.isNaN(seq) && seq >= nextSeq) nextSeq = seq + 1;
+        existingStepDataById.set(d.id, (d.data() as any) || {});
       }
       const workflowTitle = (taskBefore as any).workflowTitle || (taskBefore as any).title || '';
       const participantIds = Array.isArray((taskBefore as any).workflowParticipantIds)
@@ -1137,14 +1152,23 @@ async function handleUpdate(request: NextRequest): Promise<NextResponse> {
         }
         if (s.id) {
           // Guard: only touch step docs that belong to this workflow.
+          // Reads the snapshot taken above (existingStepDataById); a
+          // step id absent from the snapshot falls back to the direct
+          // doc read the old code always did, so the guard outcome is
+          // identical in every case (missing doc, foreign workflow,
+          // or a step beyond the snapshot's bound).
           const stepRef = db.collection('tasks').doc(String(s.id));
-          const stepSnap = await stepRef.get();
-          if (!stepSnap.exists || String((stepSnap.data() as any).workflowId || '') !== workflowId) {
+          let existingStepData = existingStepDataById.get(String(s.id));
+          if (!existingStepData) {
+            const stepSnap = await stepRef.get();
+            if (stepSnap.exists) existingStepData = (stepSnap.data() as any) || {};
+          }
+          if (!existingStepData || String(existingStepData.workflowId || '') !== workflowId) {
             return NextResponse.json({ error: `Invalid request: step ${s.id} does not belong to this workflow` }, { status: 400 });
           }
           batch.update(stepRef, stepDoc);
-          heldStepDocs.set(String(s.id), { ...((stepSnap.data() as any) || {}), ...stepDoc });
-          const oldAssignee = (stepSnap.data() as any).assigneeId ? String((stepSnap.data() as any).assigneeId) : '';
+          heldStepDocs.set(String(s.id), { ...existingStepData, ...stepDoc });
+          const oldAssignee = existingStepData.assigneeId ? String(existingStepData.assigneeId) : '';
           if (oldAssignee && oldAssignee !== stepDoc.assigneeId) {
             const stepOutPayload = {
               tasksAssignedCount: admin.firestore.FieldValue.increment(-1)
@@ -1205,9 +1229,18 @@ async function handleUpdate(request: NextRequest): Promise<NextResponse> {
       if (!workflowId) {
         return NextResponse.json({ error: 'Cannot delete workflow steps: the edited task has no workflowId' }, { status: 400 });
       }
-      for (const stepId of removedStepIds) {
+      // Perf (speed pass 2026-12-01): fetch all removed-step docs in
+      // parallel first. The old loop interleaved one awaited get per
+      // step with batch writes, but an early 400 return abandoned the
+      // uncommitted batch anyway, so validating everything up front
+      // and only then queueing deletes is externally identical.
+      const removedStepSnaps = await Promise.all(
+        removedStepIds.map((stepId) => db.collection('tasks').doc(stepId).get())
+      );
+      for (let ri = 0; ri < removedStepIds.length; ri++) {
+        const stepId = removedStepIds[ri];
         const stepRef = db.collection('tasks').doc(stepId);
-        const stepSnap = await stepRef.get();
+        const stepSnap = removedStepSnaps[ri];
         if (!stepSnap.exists) continue;
         if (String((stepSnap.data() as any).workflowId || '') !== workflowId) {
           return NextResponse.json({ error: `Invalid request: step ${stepId} does not belong to this workflow` }, { status: 400 });

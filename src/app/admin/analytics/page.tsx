@@ -80,6 +80,61 @@ export default function AdminAnalyticsPage() {
       // for the filtered-out 'home' entry) returns identical rendered
       // output; the exact total still comes from the counter doc
       // below, never from this list.
+      //
+      // Perf (speed pass 2026-12-01): the five reads below are fully
+      // independent, so they are all STARTED up front and awaited in
+      // the original order. Each leg keeps the exact fallback
+      // semantics of the old sequential waterfall (counter/count legs
+      // fall back to 0 on error; the events leg reports null so the
+      // caller applies its reset; the visits leg still throws, which
+      // aborts the effect before any state is set, as before). Only
+      // the waiting shape changes: one parallel round instead of five
+      // sequential ones. Rendered output is unchanged.
+      const totalPromise = (async () => {
+        try {
+          const totalDoc = await getDoc(doc(firestore, 'pageVisits', 'site_total_visits'));
+          return totalDoc.exists() ? (totalDoc.data()?.visits ?? 0) : 0;
+        } catch {
+          return 0;
+        }
+      })();
+      const usersCountPromise = (async () => {
+        try {
+          const usersAgg = await getCountFromServer(collection(firestore, 'users'));
+          return usersAgg.data().count || 0;
+        } catch {
+          return 0;
+        }
+      })();
+      const projectsCountPromise = (async () => {
+        try {
+          const projectsAgg = await getCountFromServer(collection(firestore, 'projects'));
+          return projectsAgg.data().count || 0;
+        } catch {
+          return 0;
+        }
+      })();
+      const eventsPromise = (async () => {
+        try {
+          const eventsQuery = query(collection(firestore, 'analyticsEvents'), orderBy('timestamp', 'desc'), limit(40));
+          const eventsSnapshot = await getDocs(eventsQuery);
+          return eventsSnapshot.docs.map(d => {
+            const data = d.data() as any;
+            return {
+              type: data.type ?? 'unknown',
+              label: data.label ?? null,
+              path: data.path ?? null,
+              targetId: data.targetId ?? null,
+              timestamp: data.timestamp ?? null,
+              timeOnPageMs: data.timeOnPageMs ?? data.durationMs ?? null,
+              scrollDepth: data.scrollDepth ?? null,
+            };
+          });
+        } catch {
+          return null;
+        }
+      })();
+
       const visitsQuery = query(collection(firestore, 'pageVisits'), orderBy('visits', 'desc'), limit(10));
       const visitsSnapshot = await getDocs(visitsQuery);
       const visitsData: PageVisitData[] = [];
@@ -94,28 +149,13 @@ export default function AdminAnalyticsPage() {
       setPageVisits(visitsData);
 
       // Total page views from the dedicated counter doc
-      try {
-        const totalDoc = await getDoc(doc(firestore, 'pageVisits', 'site_total_visits'));
-        setTotalVisits(totalDoc.exists() ? (totalDoc.data()?.visits ?? 0) : 0);
-      } catch {
-        setTotalVisits(0);
-      }
+      setTotalVisits(await totalPromise);
 
       // Total users via count aggregation
-      try {
-        const usersAgg = await getCountFromServer(collection(firestore, 'users'));
-        setTotalUsers(usersAgg.data().count || 0);
-      } catch {
-        setTotalUsers(0);
-      }
+      setTotalUsers(await usersCountPromise);
 
       // Projects created (live count)
-      try {
-        const projectsAgg = await getCountFromServer(collection(firestore, 'projects'));
-        setProjectsCount(projectsAgg.data().count || 0);
-      } catch {
-        setProjectsCount(0);
-      }
+      setProjectsCount(await projectsCountPromise);
 
       // Recent analytics events for admin diagnostics. Bounded to
       // the latest 40 (read-bleed census 21; was limit(200)): the UI
@@ -128,21 +168,14 @@ export default function AdminAnalyticsPage() {
       // the old wider window. Together with the pageVisits limit
       // above, one load reads at most ~51 docs (10 + 40 + the total
       // counter doc) plus two count() aggregations.
-      try {
-        const eventsQuery = query(collection(firestore, 'analyticsEvents'), orderBy('timestamp', 'desc'), limit(40));
-        const eventsSnapshot = await getDocs(eventsQuery);
-        const events = eventsSnapshot.docs.map(d => {
-          const data = d.data() as any;
-          return {
-            type: data.type ?? 'unknown',
-            label: data.label ?? null,
-            path: data.path ?? null,
-            targetId: data.targetId ?? null,
-            timestamp: data.timestamp ?? null,
-            timeOnPageMs: data.timeOnPageMs ?? data.durationMs ?? null,
-            scrollDepth: data.scrollDepth ?? null,
-          };
-        });
+      const events = await eventsPromise;
+      if (events === null) {
+        setRecentEvents([]);
+        setTopClicked([]);
+        setClicksByDay([]);
+        setAvgTimeOnPageMs(0);
+        setAvgScrollDepth(0);
+      } else {
         setRecentEvents(events);
 
         // Aggregate top clicked labels/targets
@@ -187,12 +220,6 @@ export default function AdminAnalyticsPage() {
         const depths: number[] = events.filter(e => e.type === 'scroll_depth' && typeof e.scrollDepth === 'number').map(e => e.scrollDepth as number);
         const avgDepth = depths.length ? Math.round(depths.reduce((s, v) => s + v, 0) / depths.length) : 0;
         setAvgScrollDepth(avgDepth);
-      } catch {
-        setRecentEvents([]);
-        setTopClicked([]);
-        setClicksByDay([]);
-        setAvgTimeOnPageMs(0);
-        setAvgScrollDepth(0);
       }
     };
 

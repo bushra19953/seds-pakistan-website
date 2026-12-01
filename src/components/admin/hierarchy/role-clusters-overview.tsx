@@ -15,6 +15,7 @@ import { collection, query, where } from "firebase/firestore";
 import { useFirestore } from "@/firebase";
 import { useCollection } from "@/firebase/firestore/use-collection";
 import { useMemoFirebase } from "@/lib/use-memo-firebase";
+import { fetchHierarchyUsers } from "@/lib/hierarchy-users-client";
 import {
   normalizeUserRole,
   resolveUserScope,
@@ -187,14 +188,12 @@ export default function RoleClustersOverview({
     try {
       const token = await getAuth().currentUser?.getIdToken();
       if (!token) throw new Error("Not authenticated");
-      const res = await fetch("/api/admin/hierarchy/users?chapterId=all", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || `Error: ${res.status}`);
+      const { status, body } = await fetchHierarchyUsers("all", token);
+      if (status < 200 || status >= 300) {
+        const err = body || {};
+        throw new Error(err.error || `Error: ${status}`);
       }
-      const data = await res.json();
+      const data = body;
       const list = Array.isArray(data.users) ? data.users : [];
       setUsers(
         list.map((u: any) => {

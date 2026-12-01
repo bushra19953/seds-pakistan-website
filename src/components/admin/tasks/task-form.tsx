@@ -20,10 +20,8 @@ import * as React from "react";
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, useSortable, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { collection, query, DocumentData } from "firebase/firestore";
+import { collection, getDocs, DocumentData } from "firebase/firestore";
 import { useFirestore, useUser } from "@/firebase";
-import { useCollection } from "@/firebase/firestore/use-collection";
-import { useMemoFirebase } from "@/lib/use-memo-firebase";
 import { useToast } from "@/hooks/use-toast";
 import { Sparkles } from "lucide-react";
 
@@ -243,6 +241,52 @@ function toFormResources(value: unknown): FormResource[] {
     if (normalized) out.push(normalized);
   }
   return out;
+}
+
+// Perf (speed pass 2026-12-01): the badges / chapters / projects
+// dropdown lists used to open a fresh useCollection listener — a
+// full collection read — on EVERY dialog open. These lists are
+// small and change rarely, so load each once per page session
+// through a module-level promise cache and hand every later open
+// the same rows. Item shape matches useCollection exactly
+// ({ ...doc.data(), id: doc.id }); loading and error states are
+// preserved for whichever open loads first. A failed load evicts
+// itself so the next open retries, like a fresh listener would.
+const lookupCollectionCache = new Map<string, Promise<DocumentData[]>>();
+
+function fetchLookupCollection(firestore: any, name: string): Promise<DocumentData[]> {
+  let p = lookupCollectionCache.get(name);
+  if (!p) {
+    p = getDocs(collection(firestore, name)).then((snap) =>
+      snap.docs.map((d) => ({ ...d.data(), id: d.id } as DocumentData))
+    );
+    p.catch(() => {
+      if (lookupCollectionCache.get(name) === p) lookupCollectionCache.delete(name);
+    });
+    lookupCollectionCache.set(name, p);
+  }
+  return p;
+}
+
+function useCachedLookupCollection(firestore: any, name: string) {
+  const [state, setState] = React.useState<{ data: DocumentData[] | null; loading: boolean; error: Error | null }>({
+    data: null,
+    loading: true,
+    error: null,
+  });
+  React.useEffect(() => {
+    if (!firestore) {
+      setState({ data: null, loading: false, error: null });
+      return;
+    }
+    let cancelled = false;
+    fetchLookupCollection(firestore, name).then(
+      (rows) => { if (!cancelled) setState({ data: rows, loading: false, error: null }); },
+      (err) => { if (!cancelled) setState({ data: null, loading: false, error: err as Error }); }
+    );
+    return () => { cancelled = true; };
+  }, [firestore, name]);
+  return state;
 }
 
 export function TaskForm({ initialValues, onSubmit, onSubmitWithPlan, onCancel, submitLabel = "Save Task", initialWorkflowSteps, preSelectedAssignee, editMode = false }: TaskFormProps) {
@@ -597,15 +641,10 @@ export function TaskForm({ initialValues, onSubmit, onSubmitWithPlan, onCancel, 
     });
   }, [badgeSelectValue, finalWorkflowBadgeSelectValue, chapterSelectValue, projectSelectValue, statusSelectValue, deadlineInputValue]);
 
-  // Fetch badges to populate the dropdown (guard Firestore readiness)
-  const badgesQuery = useMemoFirebase(() => {
-    try {
-      return query(collection(firestore, "badges"));
-    } catch {
-      return null;
-    }
-  }, [firestore]);
-  const { data: badges, loading: badgesLoading, error: badgesError } = useCollection<DocumentData>(badgesQuery);
+  // Badges for the dropdown: session-cached (see
+  // useCachedLookupCollection above) instead of a fresh full read
+  // per dialog open.
+  const { data: badges, loading: badgesLoading, error: badgesError } = useCachedLookupCollection(firestore, "badges");
 
   // Fetch users to validate AI-suggested assignee UIDs against known users.
   // The AI team registry itself is built server-side; this read is only a client-side guard.
@@ -654,25 +693,13 @@ export function TaskForm({ initialValues, onSubmit, onSubmitWithPlan, onCancel, 
     };
   }, [user]);
 
-  // Fetch chapters for optional context (guarded)
-  const chaptersQuery = useMemoFirebase(() => {
-    try {
-      return query(collection(firestore, "chapters"));
-    } catch {
-      return null;
-    }
-  }, [firestore]);
-  const { data: chapters, loading: chaptersLoading, error: chaptersError } = useCollection<DocumentData>(chaptersQuery);
+  // Chapters for optional context: session-cached (full doc shape —
+  // the dropdown renders name, city and country, so the id+name-only
+  // chapters cache cannot serve here).
+  const { data: chapters, loading: chaptersLoading, error: chaptersError } = useCachedLookupCollection(firestore, "chapters");
 
-  // Fetch projects for linking tasks to project counters (guarded)
-  const projectsQuery = useMemoFirebase(() => {
-    try {
-      return query(collection(firestore, "projects"));
-    } catch {
-      return null;
-    }
-  }, [firestore]);
-  const { data: projects, loading: projectsLoading, error: projectsError } = useCollection<DocumentData>(projectsQuery);
+  // Projects for linking tasks to project counters: session-cached.
+  const { data: projects, loading: projectsLoading, error: projectsError } = useCachedLookupCollection(firestore, "projects");
 
   // Assignee availability check. Builds a lookup over the already-fetched
   // users collection (keyed by uid and doc id) and resolves one row per

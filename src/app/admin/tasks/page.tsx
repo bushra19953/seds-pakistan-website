@@ -20,6 +20,14 @@ import { getCustomRoleDefinitions, getAllRoleDefinitionsCached, type RoleDefinit
 import { getAllProjectsCached } from '@/lib/projects-cached';
 import { getChaptersCached, type ChapterListItem } from '@/lib/chapters-client';
 import { taskMatchesChapter, taskMatchesRole, taskMatchesType, type TaskTypeFilter } from '@/lib/task-filters';
+import {
+  PRESET_GEMINI_MODELS,
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_API_KEY_STORAGE_KEY,
+  GEMINI_MODEL_STORAGE_KEY,
+  splitGeminiModelSelection,
+  resolveGeminiModelSelection,
+} from '@/lib/ai-models';
 import TaskTableRow from './task-table-row';
 import { isCustomRoleSlug } from '@/lib/custom-roles';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -175,7 +183,7 @@ function AdminTasksPageInner() {
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
   // Task currently shown in the read-only submission viewer (null = closed)
   const [viewSubmissionTask, setViewSubmissionTask] = useState<Task | null>(null);
-  const [modelSelectValue, setModelSelectValue] = useState<string>('gemini-2.5-flash');
+  const [modelSelectValue, setModelSelectValue] = useState<string>(DEFAULT_GEMINI_MODEL);
   const [customModelInput, setCustomModelInput] = useState<string>('');
   const [apiKeyInput, setApiKeyInput] = useState<string>('');
   const [editingTask, setEditingTask] = useState<Task | null>(null);
@@ -389,19 +397,14 @@ function AdminTasksPageInner() {
   // Initialize Settings - per-user AI key (localStorage) with server key as fallback
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const storedModel = window.localStorage.getItem('genai.model') || '';
-      const storedKey = window.localStorage.getItem('gemini.apiKey') || '';
+      const storedModel = window.localStorage.getItem(GEMINI_MODEL_STORAGE_KEY) || '';
+      const storedKey = window.localStorage.getItem(GEMINI_API_KEY_STORAGE_KEY) || '';
       setApiKeyInput(storedKey);
-      
-      const knownModels = ['gemini-2.5-pro', 'gemini-2.5-flash'];
-      
+
       if (storedModel) {
-        if (knownModels.includes(storedModel)) {
-          setModelSelectValue(storedModel);
-        } else {
-          setModelSelectValue('custom');
-          setCustomModelInput(storedModel);
-        }
+        const selection = splitGeminiModelSelection(storedModel);
+        setModelSelectValue(selection.selectValue);
+        setCustomModelInput(selection.customModel);
       }
     }
   }, []);
@@ -2025,8 +2028,9 @@ function AdminTasksPageInner() {
                   <SelectValue placeholder="Select a Gemini model" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="gemini-2.5-pro">gemini-2.5-pro</SelectItem>
-                  <SelectItem value="gemini-2.5-flash">gemini-2.5-flash</SelectItem>
+                  {PRESET_GEMINI_MODELS.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>{m.id}</SelectItem>
+                  ))}
                   <SelectItem value="custom">Custom Model...</SelectItem>
                 </SelectContent>
               </Select>
@@ -2058,17 +2062,17 @@ function AdminTasksPageInner() {
                 onClick={() => {
                   try {
                     if (typeof window !== 'undefined') {
-                      const finalModel = modelSelectValue === 'custom' ? customModelInput.trim() : modelSelectValue.trim();
+                      const finalModel = resolveGeminiModelSelection(modelSelectValue, customModelInput);
                       if (!finalModel) {
                         toast({ variant: 'destructive', title: 'Invalid Model', description: 'Please enter a custom model name.' });
                         return;
                       }
-                      window.localStorage.setItem('genai.model', finalModel);
+                      window.localStorage.setItem(GEMINI_MODEL_STORAGE_KEY, finalModel);
                       const trimmedKey = apiKeyInput.trim();
                       if (trimmedKey) {
-                        window.localStorage.setItem('gemini.apiKey', trimmedKey);
+                        window.localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, trimmedKey);
                       } else {
-                        window.localStorage.removeItem('gemini.apiKey');
+                        window.localStorage.removeItem(GEMINI_API_KEY_STORAGE_KEY);
                       }
                     }
                     toast({ title: 'Settings saved', description: 'Your AI settings have been saved locally.' });

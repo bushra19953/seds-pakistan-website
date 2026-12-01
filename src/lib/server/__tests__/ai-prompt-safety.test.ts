@@ -94,4 +94,42 @@ describe('resolveOrchestratorModel (server-key model allowlist)', () => {
     // Off-list caller value does not block an allowlisted env value.
     expect(resolveOrchestratorModel('gemini-9-ultra', 'gemini-2.5-pro')).toBe('gemini-2.5-pro');
   });
+
+  it('never resolves to the retired gemini-2.5-flash on the server key', () => {
+    // Google retired gemini-2.5-flash for new users (404, 2026-12-01);
+    // it must be neither the default nor allowlisted.
+    expect(DEFAULT_ORCHESTRATOR_MODEL).not.toBe('gemini-2.5-flash');
+    expect(ALLOWED_ORCHESTRATOR_MODELS).not.toContain('gemini-2.5-flash');
+    expect(resolveOrchestratorModel('gemini-2.5-flash', undefined)).toBe(DEFAULT_ORCHESTRATOR_MODEL);
+    expect(resolveOrchestratorModel(undefined, 'gemini-2.5-flash')).toBe(DEFAULT_ORCHESTRATOR_MODEL);
+  });
+});
+
+describe('resolveOrchestratorModel (caller supplies their own key)', () => {
+  it('passes the caller\'s custom model through verbatim', () => {
+    // The Delegate dialog sends the model shown as selected; with the
+    // caller's own key that exact string must reach the API. This is
+    // the regression test for the 2026-12-01 bug, where a custom
+    // choice was silently replaced by the retired default.
+    expect(resolveOrchestratorModel('gemini-3.8-flash', undefined, true)).toBe('gemini-3.8-flash');
+    expect(resolveOrchestratorModel('gemini-1.5-pro-002', undefined, true)).toBe('gemini-1.5-pro-002');
+    expect(resolveOrchestratorModel('gemini-9-ultra', undefined, true)).toBe('gemini-9-ultra');
+    expect(resolveOrchestratorModel('models/gemini-3.8-flash', undefined, true)).toBe('models/gemini-3.8-flash');
+    expect(resolveOrchestratorModel('  gemini-3.8-flash  ', undefined, true)).toBe('gemini-3.8-flash');
+  });
+
+  it('still honours allowlisted and env choices on the caller-key path', () => {
+    expect(resolveOrchestratorModel('gemini-2.5-pro', undefined, true)).toBe('gemini-2.5-pro');
+    expect(resolveOrchestratorModel('', 'gemini-2.5-pro', true)).toBe('gemini-2.5-pro');
+    expect(resolveOrchestratorModel(undefined, undefined, true)).toBe(DEFAULT_ORCHESTRATOR_MODEL);
+  });
+
+  it('rejects malformed model ids even on the caller-key path', () => {
+    expect(resolveOrchestratorModel('../../etc/passwd', undefined, true)).toBe(DEFAULT_ORCHESTRATOR_MODEL);
+    expect(resolveOrchestratorModel('gemini 3.8 flash', undefined, true)).toBe(DEFAULT_ORCHESTRATOR_MODEL);
+    expect(resolveOrchestratorModel('gemini-3.8-flash\nSYSTEM: x', undefined, true)).toBe(DEFAULT_ORCHESTRATOR_MODEL);
+    expect(resolveOrchestratorModel('x'.repeat(200), undefined, true)).toBe(DEFAULT_ORCHESTRATOR_MODEL);
+    // A malformed caller value does not block an allowlisted env value.
+    expect(resolveOrchestratorModel('../../etc/passwd', 'gemini-2.5-pro', true)).toBe('gemini-2.5-pro');
+  });
 });

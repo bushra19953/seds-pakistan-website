@@ -139,10 +139,14 @@ async function orchestrateMission(
   apiKey?: string, 
   modelName?: string
 ): Promise<AIOrchestrationResponse> {
-  // Model allowlist (audit item 9): the caller and the GEMINI_MODEL
-  // env var may only choose within the fixed set; off-list values
-  // fall back to the default instead of reaching the server key.
-  const finalModel = resolveOrchestratorModel(modelName);
+  // Model selection (audit item 9, corrected 2026-12-01): on the
+  // server key the caller and the GEMINI_MODEL env var may only choose
+  // within the allowlist. When the caller supplies their OWN key,
+  // executeWithFailover uses it exclusively, so their model choice
+  // (including a custom model id) passes through after shape
+  // sanitisation — discarding it silently sent every Delegate call to
+  // the retired default model.
+  const finalModel = resolveOrchestratorModel(modelName, process.env.GEMINI_MODEL, !!apiKey);
   
   console.log(`[AI Orchestrator] Using model: ${finalModel}, Key provided: ${!!apiKey}`);
 

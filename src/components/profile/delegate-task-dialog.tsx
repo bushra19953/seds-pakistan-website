@@ -41,6 +41,14 @@ import {
   Wrench
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  PRESET_GEMINI_MODELS,
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_API_KEY_STORAGE_KEY,
+  GEMINI_MODEL_STORAGE_KEY,
+  CUSTOM_MODEL_SELECT_VALUE,
+  splitGeminiModelSelection,
+} from "@/lib/ai-models";
 
 interface DelegateTaskDialogProps {
   open: boolean;
@@ -72,10 +80,7 @@ interface Subordinate {
   managerId?: string;
 }
 
-const PRESET_MODELS = [
-    { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash (Fast)" },
-    { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro (Precision)" },
-];
+const PRESET_MODELS = PRESET_GEMINI_MODELS;
 
 export function DelegateTaskDialog({
   open,
@@ -97,7 +102,7 @@ export function DelegateTaskDialog({
   // AI Config
   const [showAiSettings, setShowAiSettings] = useState(false);
   const [apiKey, setAiApiKey] = useState("");
-  const [aiModel, setAiModel] = useState("gemini-2.5-flash");
+  const [aiModel, setAiModel] = useState(DEFAULT_GEMINI_MODEL);
   const [isCustomModel, setIsCustomModel] = useState(false);
   const [customModelName, setCustomModelName] = useState("");
   const [showApiKey, setShowApiKey] = useState(false);
@@ -126,22 +131,24 @@ export function DelegateTaskDialog({
       ? s.assigneeIds
       : (s.assigneeId ? [s.assigneeId] : []);
 
-  // Load AI config from localStorage
+  // Load AI config from localStorage (shared key + selection mapping:
+  // src/lib/ai-models.ts is the one source of truth for every surface)
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const storedKey = localStorage.getItem('gemini.apiKey') || "";
-      const storedModel = localStorage.getItem('genai.model') || "gemini-2.5-flash";
-      
+      const storedKey = localStorage.getItem(GEMINI_API_KEY_STORAGE_KEY) || "";
+      const storedModel = localStorage.getItem(GEMINI_MODEL_STORAGE_KEY) || "";
+
       setAiApiKey(storedKey);
-      
-      const isPreset = PRESET_MODELS.some(m => m.id === storedModel);
-      if (isPreset) {
-          setAiModel(storedModel);
-          setIsCustomModel(false);
-      } else {
-          setAiModel("custom");
-          setCustomModelName(storedModel);
+
+      const selection = splitGeminiModelSelection(storedModel);
+      if (selection.selectValue === CUSTOM_MODEL_SELECT_VALUE) {
+          setAiModel(CUSTOM_MODEL_SELECT_VALUE);
+          setCustomModelName(selection.customModel);
           setIsCustomModel(true);
+      } else {
+          setAiModel(selection.selectValue);
+          setCustomModelName("");
+          setIsCustomModel(false);
       }
     }
   }, [open]);
@@ -149,8 +156,8 @@ export function DelegateTaskDialog({
   // Save AI config to localStorage
   const saveAiConfig = (key: string, model: string) => {
     if (typeof window !== 'undefined') {
-      localStorage.setItem('gemini.apiKey', key);
-      localStorage.setItem('genai.model', model);
+      localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, key);
+      localStorage.setItem(GEMINI_MODEL_STORAGE_KEY, model);
     }
   };
 

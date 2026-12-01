@@ -50,7 +50,7 @@ export default function NotificationBanner() {
             href="#intake-form"
             className="ml-1 sm:ml-2 flex items-center gap-1 px-3 py-2.5 min-h-[40px] rounded text-xs font-accent uppercase tracking-widest font-semibold text-primary-foreground bg-primary hover:bg-primary/90 shadow-sm border border-primary/40 transition-all cursor-pointer whitespace-nowrap pulse-glow"
           >
-            <span>Quote</span>
+            <span>Free DFM Review</span>
             <ArrowRight className="w-3 h-3" />
           </a>
         </nav>

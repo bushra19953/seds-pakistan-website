@@ -1,5 +1,6 @@
 import React from 'react';
-import { Zap, Award, ArrowRight } from 'lucide-react';
+import { Zap, Award, ArrowRight, ShieldCheck } from 'lucide-react';
+import HeroMiniIntake from './HeroMiniIntake';
 
 export default function SourcingHero() {
   return (
@@ -44,21 +45,25 @@ export default function SourcingHero() {
           First-Article Inspection
         </p>
 
-        {/* CTAs */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 mb-6">
-          <a
-            href="#intake-form"
-            className="bg-primary hover:bg-primary/90 text-primary-foreground font-accent tracking-widest uppercase font-semibold px-6 sm:px-8 py-4 text-xs sm:text-sm rounded-lg shadow-xl shadow-primary/20 border border-primary/40 transition-all cursor-pointer flex items-center justify-center gap-2 group text-center whitespace-normal leading-snug hover:text-glow pulse-glow"
-          >
-            <span>Start an RFQ</span>
-            <ArrowRight className="w-4 h-4 flex-shrink-0 group-hover:translate-x-1 transition-transform" />
-          </a>
+        {/* Primary action: the two-field mini-intake IS the CTA. Its button
+            carries the page's one primary action; the answers pre-fill the
+            full RFQ form below. */}
+        <div className="mb-5 max-w-4xl">
+          <HeroMiniIntake />
+        </div>
 
+        {/* Risk reversal beside the action, plus the quiet pilot door */}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mb-8">
+          <span className="inline-flex items-center gap-1.5 text-sm font-body text-foreground">
+            <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+            Nothing is manufactured without your approval.
+          </span>
           <a
-            href="#capabilities"
-            className="border border-accent/30 hover:border-primary/60 bg-card/60 hover:bg-card text-foreground font-accent tracking-widest uppercase font-medium px-6 sm:px-8 py-4 text-xs sm:text-sm rounded-lg cursor-pointer text-center whitespace-normal leading-snug transition-all shadow-md"
+            href="#pilot-packages"
+            className="group inline-flex items-center gap-1.5 text-sm font-body text-muted-foreground hover:text-foreground transition-colors"
           >
-            See Capabilities
+            or start with a $200–$500 pilot
+            <ArrowRight className="w-4 h-4 text-primary-text group-hover:translate-x-1 transition-transform" />
           </a>
         </div>
 
@@ -74,9 +79,6 @@ export default function SourcingHero() {
             <span className="font-accent text-[11px] uppercase tracking-widest text-foreground/80">
               NDA before you upload
             </span>
-            <span className="font-accent text-[11px] uppercase tracking-widest text-foreground/80">
-              Nothing is manufactured without your approval
-            </span>
           </div>
           <p className="mt-2.5 border-t border-border/30 pt-2.5 font-body text-[11px] leading-relaxed text-muted-foreground">
             Verified Sep 2026: Shanghai Chijiang Precision Machinery · Guanghu
@@ -84,25 +86,6 @@ export default function SourcingHero() {
             (TiyiTech)
           </p>
         </div>
-
-        {/* Pilot packages teaser: surface the low-commitment entry point from the hero */}
-        <a
-          href="#pilot-packages"
-          className="group mb-10 inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-primary/30 bg-primary/[0.07] px-4 py-3 text-sm transition-colors hover:border-primary/60 hover:bg-primary/[0.12]"
-        >
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-accent font-bold uppercase tracking-widest text-primary-text">
-            <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-            Start Small
-          </span>
-          <span className="font-body text-muted-foreground">
-            Not ready for a full run?{' '}
-            <span className="text-foreground font-medium">
-              Try a $200-$500 pilot package
-            </span>{' '}
-            and benchmark our quality.
-          </span>
-          <ArrowRight className="w-4 h-4 text-primary-text group-hover:translate-x-1 transition-transform" />
-        </a>
 
         {/* Operational Corridor Footer Note */}
         <div className="mt-8 pt-6 border-t border-border/40 flex flex-wrap items-center justify-between gap-4 text-xs font-body text-muted-foreground">

@@ -6,6 +6,9 @@ import ArbitrageGrid from '@/components/sourcing-bridge/ArbitrageGrid';
 import SourcingWorkflow from '@/components/sourcing-bridge/SourcingWorkflow';
 import SubmissionJourney from '@/components/sourcing-bridge/SubmissionJourney';
 import PilotPackagesSection from '@/components/sourcing-bridge/PilotPackagesSection';
+import ConversionLadder from '@/components/sourcing-bridge/ConversionLadder';
+import CompactProofStrip from '@/components/sourcing-bridge/CompactProofStrip';
+import StickyMobileCTA from '@/components/sourcing-bridge/StickyMobileCTA';
 
 // Skeleton placeholders for lazy-loaded sections.
 // They reserve layout space so the page does not jump when the real
@@ -142,6 +145,9 @@ export default function SourcingBridgePage() {
       {/* 2. Hero Section (Pure Server Component - Instant Sub-Second LCP) */}
       <SourcingHero />
 
+      {/* 2b. The commitment ladder as the page spine: Free DFM, Pilot, Production */}
+      <ConversionLadder />
+
       {/* 3. Problem vs SEDS Arbitrage Comparison Grid (Pure Server Component) */}
       <ArbitrageGrid />
 
@@ -157,12 +163,18 @@ export default function SourcingBridgePage() {
       {/* 6. Pilot Packages conversion section: start with a $200-$500 pilot before a full run (Pure Server Component) */}
       <PilotPackagesSection />
 
+      {/* 6b. Compact proof strip: the verified facilities repeated directly above the ask */}
+      <CompactProofStrip />
+
       {/* 7. Unified RFQ: single 4-step progressive flow (manufacturing, project, contact, review).
           Replaces the old split between the 12-field intake form and the separate RFQ pipeline. */}
       <UnifiedRFQForm />
 
       {/* 8. What Happens After You Submit: post-submission journey (Pure Server Component) */}
       <SubmissionJourney />
+
+      {/* 9. Mobile sticky action bar: the primary CTA stays on screen on phones */}
+      <StickyMobileCTA />
     </main>
   );
 }

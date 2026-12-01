@@ -112,6 +112,30 @@ export default function UnifiedRFQForm() {
     }
   }, [user]);
 
+  // Hydrate the two answers captured by the hero mini-intake
+  // (HeroMiniIntake stores them in sessionStorage before scrolling here).
+  // Additive only: fills fields that are still empty, accepts only a
+  // category from this form's own list, and never changes validation or
+  // the submit payload. Runs once on mount; if the visitor was sent to
+  // sign in first, sessionStorage survives the round trip in the same tab.
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('seds-sb-intake');
+      if (!raw) return;
+      sessionStorage.removeItem('seds-sb-intake');
+      const intake = JSON.parse(raw) as { category?: string; email?: string };
+      if (intake.category && (CATEGORIES as readonly string[]).includes(intake.category)) {
+        setCategory((prev) => prev || intake.category || '');
+      }
+      if (intake.email) {
+        setEmail((prev) => prev || intake.email || '');
+      }
+    } catch {
+      // Storage unavailable or malformed: the form works exactly as before.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const clearError = (key: string) =>
     setErrors((prev) => {
       if (!prev[key]) return prev;

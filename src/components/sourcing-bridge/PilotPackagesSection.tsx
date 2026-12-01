@@ -103,7 +103,7 @@ export default function PilotPackagesSection() {
             href="#intake-form"
             className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-primary text-primary-foreground font-accent font-bold uppercase tracking-widest text-sm hover:bg-primary/90 transition-colors shadow-lg shadow-primary/25 border border-primary/40"
           >
-            Start an RFQ
+            Get my free 48-hour DFM review
             <ArrowRight className="w-4 h-4" />
           </a>
         </div>

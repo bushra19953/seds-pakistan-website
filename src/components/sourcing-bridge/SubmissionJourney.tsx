@@ -12,6 +12,7 @@ import {
   PlaneTakeoff,
   ArrowDown,
   Lock,
+  ChevronDown,
 } from 'lucide-react';
 import { JourneySpine, JourneyReveal } from './JourneyMotion';
 
@@ -130,6 +131,54 @@ export default function SubmissionJourney() {
           </p>
         </div>
 
+        {/* The whole journey in four beats, on the surface. The full
+            ten-stage detail stays one click below; nothing is deleted. */}
+        <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 list-none mb-10">
+          {[
+            {
+              n: '1',
+              title: 'You submit',
+              body: 'CAD, BOM and requirements land in the secure vault.',
+            },
+            {
+              n: '2',
+              title: 'DFM + quote in 48 hours',
+              body: 'Engineering review, DFM notes and a line-item factory quote. Free.',
+            },
+            {
+              n: '3',
+              title: 'You approve',
+              body: 'Nothing is manufactured without your approval.',
+            },
+            {
+              n: '4',
+              title: 'Inspected hardware shipped',
+              body: 'First-article inspection, full QC report, express air with tracking.',
+            },
+          ].map((beat) => (
+            <li
+              key={beat.n}
+              className="rounded-xl border border-border/70 bg-card p-5 shadow-sm"
+            >
+              <span className="inline-flex w-7 h-7 items-center justify-center rounded-full bg-primary/10 border border-primary/30 text-primary-text text-xs font-accent font-bold mb-3">
+                {beat.n}
+              </span>
+              <h3 className="text-lg font-headline tracking-wide text-foreground uppercase mb-1.5">
+                {beat.title}
+              </h3>
+              <p className="text-sm font-body text-muted-foreground leading-relaxed">
+                {beat.body}
+              </p>
+            </li>
+          ))}
+        </ol>
+
+        <details className="group">
+          <summary className="flex items-center justify-center gap-2 cursor-pointer rounded-xl border border-primary/30 bg-primary/[0.06] px-6 py-4 text-sm font-accent uppercase tracking-widest font-bold text-primary-text hover:bg-primary/[0.12] transition-colors list-none [&::-webkit-details-marker]:hidden">
+            See the full journey: all 10 steps
+            <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="mt-10">
         {/* Vertical Timeline: a route card. One rail, one accent (the
             site's primary, reserved for progress and the approval
             gate); every stage panel reads like a spec sheet row set. */}
@@ -222,6 +271,8 @@ export default function SubmissionJourney() {
             </div>
           </JourneyReveal>
         </JourneySpine>
+          </div>
+        </details>
 
         {/* IP and trust reassurance strip */}
         <div className="mt-14 rounded-xl border border-border/70 bg-card p-6 md:p-8 shadow-sm">

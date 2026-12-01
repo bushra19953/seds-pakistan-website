@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { z } from 'zod';
 import { admin, getDb } from '@/lib/server/firebase-admin';
 import { sendEmailNotification, type EmailTemplate } from '@/lib/mailer';
@@ -1347,46 +1347,17 @@ async function handleUpdate(request: NextRequest): Promise<NextResponse> {
         const txResult = await executeGamificationTransaction(
           taskId, updatesToApply, taskBefore, decoded.uid
         );
-        // HIERARCHICAL VALIDATION: audit the decision and notify the submitter.
-        // Non-blocking: audit/notify failures never fail the approval itself.
-        try {
-          const submitterUid = typeof (taskBefore as any).submittedBy === 'string' && (taskBefore as any).submittedBy
-            ? String((taskBefore as any).submittedBy)
-            : String((taskBefore as any).assigneeId || '');
-          const roleLabel = (callerRole || 'manager').replace(/_/g, ' ');
-          await logValidationDecision({
-            taskId,
-            validatorUid: decoded.uid,
-            validatorRole: callerRole || '',
-            validatorDepth: decisionAuth && decisionAuth.depth != null ? decisionAuth.depth : null,
-            via: (decisionAuth && decisionAuth.via) || 'role',
-            submitterUid,
-            decision: 'approved',
-          });
-          if (submitterUid) {
-            await notifyOnDecision({
-              taskId,
-              taskTitle: String((taskBefore as any).title || 'Task'),
-              submitterUid,
-              assignerId: (taskBefore as any).assignerId ? String((taskBefore as any).assignerId) : undefined,
-              decision: 'approved',
-              validatorUid: decoded.uid,
-              validatorRoleLabel: roleLabel,
-            });
-            // The submission is decided: drain the "awaiting
-            // validation" alerts the submission fan-out sent to the
-            // rest of the validator chain and the named reviewer.
-            await resolveValidatorSubmissionAlerts({
-              taskId,
-              submitterUid,
-              assignerId: (taskBefore as any).assignerId ? String((taskBefore as any).assignerId) : undefined,
-              validatorUids: await getValidatorChainUids(submitterUid),
-              reviewerUids: resolveTaskReviewerUids(taskBefore as any),
-            });
-          }
-        } catch (auditErr) {
-          console.warn('[tasks:route] Validation audit/notify failed (non-blocking):', auditErr);
-        }
+        // The approval is COMMITTED at this point. Everything below —
+        // decision audit, decision notifications, validator-alert
+        // resolution, and the Supabase mirrors — is post-decision
+        // bookkeeping that does not affect the response payload, so it
+        // runs AFTER the response via after(): on multi-assignee
+        // workflow steps this tail (a chain walk plus ~25 sequential
+        // seam calls) is what pushed approvals past the function
+        // timeout and left reviewers staring at a spinner for a
+        // decision that had already landed. The work itself is
+        // unchanged: same audit entry, same notifications, same
+        // mirrors, same order.
         // Supabase seam: mirror-on-write from HELD payloads (census
         // 23 A2/A3 + census 05 L7): the post-transaction master image
         // is taskBefore + updatesToApply + the completion stamp the
@@ -1400,15 +1371,66 @@ async function handleUpdate(request: NextRequest): Promise<NextResponse> {
           ...(heldStartedAt ? { startedAt: heldStartedAt } : {}),
           completedAt: (taskBefore as any).completedAt ?? admin.firestore.Timestamp.now(),
         });
-        await mirrorTaskDocsFromData(heldMirrorDocs);
-        await mirrorTaskDeletesByIds(removedStepIds);
-        // UNION GATE (workflows surface): workflow-linked docs also
-        // mirror under the readers' 'workflows' gate, so step state
-        // stays fresh there while the 'tasks' surface is OFF. The
-        // payload form checks workflowId on the held data — a plain
-        // task pays no read at all here. Never throws.
-        await mirrorWorkflowLinkedTaskDocsFromData(heldMirrorDocs);
-        await mirrorWorkflowTaskDeletesByIds(removedStepIds);
+        const deferredPostCommit = async () => {
+          // HIERARCHICAL VALIDATION: audit the decision and notify the submitter.
+          // Non-blocking: audit/notify failures never fail the approval itself.
+          try {
+            const submitterUid = typeof (taskBefore as any).submittedBy === 'string' && (taskBefore as any).submittedBy
+              ? String((taskBefore as any).submittedBy)
+              : String((taskBefore as any).assigneeId || '');
+            const roleLabel = (callerRole || 'manager').replace(/_/g, ' ');
+            await logValidationDecision({
+              taskId,
+              validatorUid: decoded.uid,
+              validatorRole: callerRole || '',
+              validatorDepth: decisionAuth && decisionAuth.depth != null ? decisionAuth.depth : null,
+              via: (decisionAuth && decisionAuth.via) || 'role',
+              submitterUid,
+              decision: 'approved',
+            });
+            if (submitterUid) {
+              await notifyOnDecision({
+                taskId,
+                taskTitle: String((taskBefore as any).title || 'Task'),
+                submitterUid,
+                assignerId: (taskBefore as any).assignerId ? String((taskBefore as any).assignerId) : undefined,
+                decision: 'approved',
+                validatorUid: decoded.uid,
+                validatorRoleLabel: roleLabel,
+              });
+              // The submission is decided: drain the "awaiting
+              // validation" alerts the submission fan-out sent to the
+              // rest of the validator chain and the named reviewer.
+              // The chain UIDs come from the prelude's canValidateTask
+              // walk when it captured them — no second walk.
+              await resolveValidatorSubmissionAlerts({
+                taskId,
+                submitterUid,
+                assignerId: (taskBefore as any).assignerId ? String((taskBefore as any).assignerId) : undefined,
+                validatorUids: decisionAuth?.submitterChainUids ?? await getValidatorChainUids(submitterUid),
+                reviewerUids: resolveTaskReviewerUids(taskBefore as any),
+              });
+            }
+          } catch (auditErr) {
+            console.warn('[tasks:route] Validation audit/notify failed (non-blocking):', auditErr);
+          }
+          await mirrorTaskDocsFromData(heldMirrorDocs);
+          await mirrorTaskDeletesByIds(removedStepIds);
+          // UNION GATE (workflows surface): workflow-linked docs also
+          // mirror under the readers' 'workflows' gate, so step state
+          // stays fresh there while the 'tasks' surface is OFF. The
+          // payload form checks workflowId on the held data — a plain
+          // task pays no read at all here. Never throws.
+          await mirrorWorkflowLinkedTaskDocsFromData(heldMirrorDocs);
+          await mirrorWorkflowTaskDeletesByIds(removedStepIds);
+        };
+        try {
+          after(deferredPostCommit);
+        } catch {
+          // No request scope (e.g. a unit test invoking the handler
+          // directly): run the same work inline rather than drop it.
+          await deferredPostCommit();
+        }
         return NextResponse.json({
           ok: true,
           taskId,
@@ -1650,7 +1672,7 @@ async function handleUpdate(request: NextRequest): Promise<NextResponse> {
             taskId,
             submitterUid,
             assignerId: (taskBefore as any).assignerId ? String((taskBefore as any).assignerId) : undefined,
-            validatorUids: await getValidatorChainUids(submitterUid),
+            validatorUids: decisionAuth?.submitterChainUids ?? await getValidatorChainUids(submitterUid),
             reviewerUids: resolveTaskReviewerUids(taskBefore as any),
           });
         }

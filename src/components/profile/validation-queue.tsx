@@ -11,6 +11,7 @@ import { useEnhancedToast } from '@/hooks/use-enhanced-toast';
 import {
   ShieldCheck,
   Loader2,
+  CheckCircle2,
   Clock,
   Coins,
   FileImage,
@@ -90,6 +91,7 @@ export function ValidationQueue({ onReview }: { onReview?: (taskId: string) => v
   const [newDeadline, setNewDeadline] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [activeAction, setActiveAction] = useState<'approve' | 'reject' | null>(null);
+  const [doneDecision, setDoneDecision] = useState<'approved' | 'rejected' | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -133,6 +135,7 @@ export function ValidationQueue({ onReview }: { onReview?: (taskId: string) => v
     setFeedback('');
     setNewDeadline('');
     setActiveAction(null);
+    setDoneDecision(null);
   };
 
   const openReview = (item: QueueItem) => {
@@ -140,10 +143,75 @@ export function ValidationQueue({ onReview }: { onReview?: (taskId: string) => v
     setMode('review');
     setFeedback('');
     setNewDeadline('');
+    setDoneDecision(null);
   };
 
   const removeItem = (id: string) =>
     setItems((prev) => (prev ? prev.filter((i) => i.id !== id) : prev));
+
+  // A decision request gets 25 seconds. Past that (or on a 504) the
+  // request may still have landed server-side — the approval chain
+  // commits before its bookkeeping finishes — so the outcome is
+  // verified against the live queue before anything is reported.
+  // The spinner therefore always ends on a true state: decided,
+  // still waiting, or explicitly unconfirmed.
+  const DECISION_TIMEOUT_MS = 25_000;
+
+  type DecisionResult =
+    | { outcome: 'ok' }
+    | { outcome: 'landed' }
+    | { outcome: 'already-decided' }
+    | { outcome: 'still-waiting' }
+    | { outcome: 'unconfirmed' }
+    | { outcome: 'failed'; message: string };
+
+  const queueStillContains = async (taskId: string): Promise<boolean | null> => {
+    if (!user) return null;
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch('/api/tasks/review-queue', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const tasks = Array.isArray(data.tasks) ? data.tasks : [];
+      return tasks.some((t: { id?: string }) => t.id === taskId);
+    } catch {
+      return null;
+    }
+  };
+
+  const sendDecision = async (
+    item: QueueItem,
+    updates: Record<string, unknown>
+  ): Promise<DecisionResult> => {
+    if (!user) return { outcome: 'failed', message: 'Not signed in' };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DECISION_TIMEOUT_MS);
+    let res: Response | null = null;
+    try {
+      res = await fetch('/api/tasks', {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ taskId: item.id, updates }),
+        signal: controller.signal,
+      });
+    } catch {
+      res = null; // aborted at the timeout, or the connection dropped
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res?.ok) return { outcome: 'ok' };
+    if (res?.status === 409) return { outcome: 'already-decided' };
+    if (res && res.status !== 504) {
+      const data = await res.json().catch(() => ({}));
+      return { outcome: 'failed', message: data.error || 'Request failed' };
+    }
+    const stillThere = await queueStillContains(item.id);
+    if (stillThere === false) return { outcome: 'landed' };
+    if (stillThere === true) return { outcome: 'still-waiting' };
+    return { outcome: 'unconfirmed' };
+  };
 
   const handleApprove = async () => {
     if (!user || !selected || submitting) return;
@@ -151,27 +219,28 @@ export function ValidationQueue({ onReview }: { onReview?: (taskId: string) => v
     setSubmitting(true);
     setActiveAction('approve');
     try {
-      const res = await fetch('/api/tasks', {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ taskId: item.id, updates: { status: 'completed' } }),
-      });
-      if (res.status === 409) {
-        showErrorToast('A decision was already recorded for this task. Refresh to see it.');
-        removeItem(item.id);
-        closeDialog();
-        return;
+      const result = await sendDecision(item, { status: 'completed' });
+      switch (result.outcome) {
+        case 'ok':
+        case 'landed':
+          showSuccessToast('Mission Accomplished & Points Awarded');
+          removeItem(item.id);
+          setDoneDecision('approved');
+          break;
+        case 'already-decided':
+          showErrorToast('A decision was already recorded for this task. Refresh to see it.');
+          removeItem(item.id);
+          closeDialog();
+          break;
+        case 'still-waiting':
+          showErrorToast('Approval did not go through. This task is still awaiting your decision.');
+          break;
+        case 'unconfirmed':
+          showErrorToast('The server took too long to answer. Refresh the page to see whether the approval landed.');
+          break;
+        default:
+          showErrorToast(result.message || 'Approval failed');
       }
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        showErrorToast(data.error || 'Approval failed');
-        return;
-      }
-      showSuccessToast('Mission Accomplished & Points Awarded');
-      removeItem(item.id);
-      closeDialog();
-    } catch {
-      showErrorToast('Approval failed');
     } finally {
       setSubmitting(false);
       setActiveAction(null);
@@ -189,24 +258,32 @@ export function ValidationQueue({ onReview }: { onReview?: (taskId: string) => v
     setSubmitting(true);
     setActiveAction('reject');
     try {
-      const res = await fetch('/api/tasks', {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          taskId: item.id,
-          updates: {
-            status: 'changes-requested',
-            feedback_text: feedback.trim(),
-            reviewDeadline: new Date(newDeadline).toISOString(),
-          },
-        }),
+      const result = await sendDecision(item, {
+        status: 'changes-requested',
+        feedback_text: feedback.trim(),
+        reviewDeadline: new Date(newDeadline).toISOString(),
       });
-      if (!res.ok) throw new Error('Revision request failed');
-      showSuccessToast('Revision Instructions Transmitted');
-      removeItem(item.id);
-      closeDialog();
-    } catch {
-      showErrorToast('Failed to request revision');
+      switch (result.outcome) {
+        case 'ok':
+        case 'landed':
+          showSuccessToast('Revision Instructions Transmitted');
+          removeItem(item.id);
+          setDoneDecision('rejected');
+          break;
+        case 'already-decided':
+          showErrorToast('A decision was already recorded for this task. Refresh to see it.');
+          removeItem(item.id);
+          closeDialog();
+          break;
+        case 'still-waiting':
+          showErrorToast('Revision request did not go through. This task is still awaiting your decision.');
+          break;
+        case 'unconfirmed':
+          showErrorToast('The server took too long to answer. Refresh the page to see whether the request landed.');
+          break;
+        default:
+          showErrorToast('Failed to request revision');
+      }
     } finally {
       setSubmitting(false);
       setActiveAction(null);
@@ -446,7 +523,26 @@ export function ValidationQueue({ onReview }: { onReview?: (taskId: string) => v
                 </section>
               )}
 
-              {mode === 'review' ? (
+              {doneDecision ? (
+                <div className="space-y-3">
+                  <div className="flex items-start gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3">
+                    <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" aria-hidden />
+                    <div className="text-sm">
+                      <p className="font-semibold">
+                        {doneDecision === 'approved' ? 'Approved' : 'Revision requested'}
+                      </p>
+                      <p className="text-muted-foreground">
+                        {doneDecision === 'approved'
+                          ? 'Points awarded. This task has left your validation queue.'
+                          : 'The task went back to the assignee with your feedback and the new deadline.'}
+                      </p>
+                    </div>
+                  </div>
+                  <Button className="min-h-[44px] w-full" onClick={closeDialog}>
+                    Done
+                  </Button>
+                </div>
+              ) : mode === 'review' ? (
                 <div className="flex flex-wrap gap-2">
                   <Button className="min-h-[44px] flex-1" disabled={submitting} onClick={handleApprove}>
                     {activeAction === 'approve' && <Loader2 className="h-4 w-4 animate-spin mr-2" />}

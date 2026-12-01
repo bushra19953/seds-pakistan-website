@@ -124,6 +124,15 @@ export interface ValidationCheck {
   reason: string;
   via?: ValidationVia;
   depth?: number | null;
+  /**
+   * The validator-chain UIDs above the recorded submitter, captured
+   * from the arm-2 walk this check already performed (present only
+   * when the task carries a submittedBy and that walk ran). Callers
+   * that need the submitter's chain after a decision (alert
+   * resolution) reuse this instead of walking the chain a second
+   * time in the same request.
+   */
+  submitterChainUids?: string[];
 }
 
 const DEFAULT_MAX_DEPTH = 20;
@@ -416,19 +425,28 @@ export async function canValidateTask(
   };
 
   // 2. Chain above the submitter (or every assignee for legacy tasks).
+  // When a submitter is recorded there is exactly one target, and its
+  // chain is captured so the caller can reuse it after the decision
+  // instead of paying for a second identical walk.
+  let submitterChainUids: string[] | undefined;
+  const withSubmitterChain = (result: ValidationCheck): ValidationCheck =>
+    submitterChainUids ? { ...result, submitterChainUids } : result;
   const chainTargets = submittedBy ? [submittedBy] : assigneeIds;
   for (const target of chainTargets) {
     if (!target || target === callerUid) continue;
     const chain = await getValidatorChain(target);
     notePartial(chain);
+    if (submittedBy && target === submittedBy) {
+      submitterChainUids = chain.chain.map((l) => l.uid);
+    }
     const link = chain.chain.find((l) => l.uid === callerUid);
     if (link) {
-      return {
+      return withSubmitterChain({
         allowed: true,
         reason: 'caller is above the submitter in the reporting chain',
         via: 'chain',
         depth: link.depth,
-      };
+      });
     }
   }
 
@@ -443,12 +461,12 @@ export async function canValidateTask(
     // potential submitter, so an assignee-reviewer does not gain
     // the door until a submission names someone else.
     if (submittedBy || !assigneeIds.includes(callerUid)) {
-      return {
+      return withSubmitterChain({
         allowed: true,
         reason: 'caller is the named reviewer for this task',
         via: 'reviewer',
         depth: null,
-      };
+      });
     }
   }
 
@@ -464,20 +482,20 @@ export async function canValidateTask(
         // A partial walk proves nothing about who is above: an empty
         // partial chain must NOT read as "no one above in chain".
         if (!chain.partial && chain.chain.length === 0) {
-          return { allowed: true, reason: 'assigner with no one above in chain', via: 'assigner', depth: null };
+          return withSubmitterChain({ allowed: true, reason: 'assigner with no one above in chain', via: 'assigner', depth: null });
         }
       } catch {
         // Fall through to the deny below on infra failure.
       }
-      return { allowed: false, reason: 'assigner cannot validate own work when validators exist above' };
+      return withSubmitterChain({ allowed: false, reason: 'assigner cannot validate own work when validators exist above' });
     }
-    return { allowed: true, reason: 'caller is the original assigner', via: 'assigner', depth: null };
+    return withSubmitterChain({ allowed: true, reason: 'caller is the original assigner', via: 'assigner', depth: null });
   }
 
   // 5. Role-based managers keep their existing right.
   try {
     if (await hasServerPermissionForUser(getDb()!, callerUid, 'canManageTasks')) {
-      return { allowed: true, reason: 'caller holds canManageTasks', via: 'role', depth: null };
+      return withSubmitterChain({ allowed: true, reason: 'caller holds canManageTasks', via: 'role', depth: null });
     }
   } catch (e) {
     console.error('[hierarchy] permission check failed:', e);
@@ -486,7 +504,7 @@ export async function canValidateTask(
   if (chainWalkPartial) {
     throw new ChainWalkError(submittedBy || chainTargets[0] || '', partialChain, chainWalkError);
   }
-  return { allowed: false, reason: 'caller is not above the submitter, not the assigner, and lacks canManageTasks' };
+  return withSubmitterChain({ allowed: false, reason: 'caller is not above the submitter, not the assigner, and lacks canManageTasks' });
 }
 
 /**

@@ -145,7 +145,11 @@ export async function executeGamificationTransaction(
         const hasDelegationForLeave = delegationForLeave && delegationForLeave.status === 'accepted' && delegationForLeave.delegatedTo;
         const leaveExemptByUid = new Map<string, { exempt: boolean; leaveRequestId: string | null }>();
         const leaveCheckUids = [...new Set([...unpaidAssigneeIds, ...(hasDelegationForLeave ? [String(delegationForLeave.delegatedTo)] : [])])];
-        for (const leaveUid of leaveCheckUids) {
+        // The checks are independent bounded queries (not part of this
+        // transaction's read set), so they run in parallel: one round
+        // trip total instead of one per assignee inside the transaction
+        // callback (and inside every contention retry of it).
+        await Promise.all(leaveCheckUids.map(async (leaveUid) => {
             try {
                 const leaveCheck = await isExemptFromDeadlinePenalty(
                     db,
@@ -156,7 +160,7 @@ export async function executeGamificationTransaction(
             } catch {
                 leaveExemptByUid.set(leaveUid, { exempt: false, leaveRequestId: null });
             }
-        }
+        }));
         const leaveExemptFor = (uid: string) => leaveExemptByUid.get(uid) || { exempt: false, leaveRequestId: null };
 
         // Auto-Handoff Next Step Read (if workflow)
@@ -696,26 +700,44 @@ export async function executeGamificationTransaction(
     //    already committed, so this is logged loudly for operator
     //    replay rather than thrown (throwing would DLQ a completed
     //    task and the retry would die on the already-completed guard).
-    for (const award of pendingAwards) {
-        const awardResult = await applyPointsAwardViaSupa(award);
-        if (awardResult === null) {
-            console.error('[gamification C-07] post-commit award did not land on Supa primary; task completion already committed, award needs operator replay:', award);
+    // The flushes below are independent per item (deterministic RPC
+    // claim ids / per-notification mirror rows), so each group runs in
+    // parallel: one round trip per group instead of one per assignee /
+    // participant. A failed item is logged loudly for operator replay
+    // exactly as before and never fails the others or the committed
+    // completion.
+    await Promise.all(pendingAwards.map(async (award) => {
+        try {
+            const awardResult = await applyPointsAwardViaSupa(award);
+            if (awardResult === null) {
+                console.error('[gamification C-07] post-commit award did not land on Supa primary; task completion already committed, award needs operator replay:', award);
+            }
+        } catch (awardErr) {
+            console.error('[gamification C-07] post-commit award flush threw; task completion already committed, award needs operator replay:', award, awardErr);
         }
-    }
+    }));
     // 1b. B-GAME-1 workflow bonuses via the apply_workflow_bonus RPC
     //     variant, same contract as the awards above: duplicate is
     //     the guard working; null is logged loudly for operator
     //     replay, never thrown.
-    for (const bonus of pendingWorkflowBonuses) {
-        const bonusResult = await applyWorkflowBonusViaSupa(bonus);
-        if (bonusResult === null) {
-            console.error('[gamification C-07] post-commit workflow bonus did not land on Supa primary; task completion already committed, award needs operator replay:', bonus);
+    await Promise.all(pendingWorkflowBonuses.map(async (bonus) => {
+        try {
+            const bonusResult = await applyWorkflowBonusViaSupa(bonus);
+            if (bonusResult === null) {
+                console.error('[gamification C-07] post-commit workflow bonus did not land on Supa primary; task completion already committed, award needs operator replay:', bonus);
+            }
+        } catch (bonusErr) {
+            console.error('[gamification C-07] post-commit workflow bonus flush threw; task completion already committed, award needs operator replay:', bonus, bonusErr);
         }
-    }
+    }));
     // 2. GAP-N1 notification mirrors for the 3 converted sites.
-    for (const m of notifMirrors) {
-        await mirrorNotificationCreate(userNotificationsPath(m.uid), m.id, m.data);
-    }
+    await Promise.all(notifMirrors.map(async (m) => {
+        try {
+            await mirrorNotificationCreate(userNotificationsPath(m.uid), m.id, m.data);
+        } catch (mirrorErr) {
+            console.error('[gamification GAP-N1] post-commit notification mirror failed; task completion already committed:', m, mirrorErr);
+        }
+    }));
 
     return result;
 }

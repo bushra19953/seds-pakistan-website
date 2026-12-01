@@ -1,6 +1,9 @@
 {
   "framework": "nextjs",
   "functions": {
+    "src/app/api/tasks/route.ts": {
+      "maxDuration": 60
+    },
     "src/app/api/**/*.ts": {
       "maxDuration": 30
     }

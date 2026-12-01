@@ -21,31 +21,68 @@
  *    registry, points are force-corrected, and no model output is
  *    ever written without human review.
  *
- * 2. Model allowlist. The model name used with the server Gemini key
- *    must be one of a fixed set. A caller-supplied model and the
- *    GEMINI_MODEL env var may only choose WITHIN the set; anything
- *    else falls back to the default. (Previously any string reached
- *    getGenerativeModel on the server key.)
+ * 2. Model selection, split by whose key pays for the call.
+ *    - Server key (no caller key): the model name must be one of a
+ *      fixed allowlist. A caller-supplied model and the GEMINI_MODEL
+ *      env var may only choose WITHIN the set; anything else falls
+ *      back to the default. (Previously any string reached
+ *      getGenerativeModel on the server key.)
+ *    - Caller's own key: executeWithFailover uses that key EXCLUSIVELY
+ *      (no pool failover), so the caller's model choice is theirs to
+ *      make — it runs on their key, their quota, their account. Any
+ *      well-formed model id passes through; only the shape is
+ *      sanitised (no whitespace/control characters, bounded length).
+ *      This passthrough is what makes the custom-model field in the
+ *      Delegate dialog real: before it existed, every custom choice
+ *      was silently replaced by the default here, and when Google
+ *      retired that default (gemini-2.5-flash, 2026-12-01) every
+ *      Delegate call failed with a 404 naming a model the user never
+ *      picked.
  */
 
+import { DEFAULT_GEMINI_MODEL } from '@/lib/ai-models';
+
 export const ALLOWED_ORCHESTRATOR_MODELS: readonly string[] = [
-  'gemini-2.5-flash',
+  'gemini-3.8-flash',
   'gemini-2.5-pro',
   'gemini-2.5-flash-lite',
 ];
 
-export const DEFAULT_ORCHESTRATOR_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_ORCHESTRATOR_MODEL = DEFAULT_GEMINI_MODEL;
+
+// A plausible Gemini model id: dot/dash/underscore separated segments,
+// optionally namespaced ("models/gemini-3.8-flash"). Anything with
+// whitespace, path traversal, or other punctuation is not a model id.
+const MODEL_ID_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
+const MAX_MODEL_ID_LENGTH = 128;
+
+function sanitizeCallerModelId(raw: string): string {
+  const cleaned = raw.replace(/[\u0000-\u001F\u007F-\u009F]/g, '').trim();
+  if (!cleaned || cleaned.length > MAX_MODEL_ID_LENGTH) return '';
+  return MODEL_ID_SHAPE.test(cleaned) ? cleaned : '';
+}
 
 /**
- * Resolve the orchestrator model: the caller's choice if allowlisted,
- * else the GEMINI_MODEL env choice if allowlisted, else the default.
- * An off-list value is never returned.
+ * Resolve the orchestrator model.
+ *
+ * With the caller's own key (hasCallerKey): the caller's well-formed
+ * model id is returned verbatim; a malformed one falls through to the
+ * allowlist resolution below rather than reaching the API.
+ *
+ * On the server key: the caller's choice if allowlisted, else the
+ * GEMINI_MODEL env choice if allowlisted, else the default. An
+ * off-list value is never returned on this path.
  */
 export function resolveOrchestratorModel(
   requested?: string | null,
   envModel: string | undefined = process.env.GEMINI_MODEL,
+  hasCallerKey: boolean = false,
 ): string {
   const req = typeof requested === 'string' ? requested.trim() : '';
+  if (hasCallerKey && req) {
+    const own = sanitizeCallerModelId(req);
+    if (own) return own;
+  }
   if (req && ALLOWED_ORCHESTRATOR_MODELS.includes(req)) return req;
   const env = typeof envModel === 'string' ? envModel.trim() : '';
   if (env && ALLOWED_ORCHESTRATOR_MODELS.includes(env)) return env;

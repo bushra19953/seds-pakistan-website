@@ -22,6 +22,7 @@ import { SortableContext, useSortable, arrayMove, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities';
 import { collection, getDocs, DocumentData } from "firebase/firestore";
 import { useFirestore, useUser } from "@/firebase";
+import { GEMINI_API_KEY_STORAGE_KEY, GEMINI_MODEL_STORAGE_KEY } from "@/lib/ai-models";
 import { useToast } from "@/hooks/use-toast";
 import { Sparkles } from "lucide-react";
 
@@ -929,8 +930,8 @@ export function TaskForm({ initialValues, onSubmit, onSubmitWithPlan, onCancel, 
       }
 
       // Read stored API key and model from localStorage (set via Settings modal)
-      const storedApiKey = typeof window !== 'undefined' ? (window.localStorage.getItem('gemini.apiKey') || '') : '';
-      const storedModel = typeof window !== 'undefined' ? (window.localStorage.getItem('genai.model') || '') : '';
+      const storedApiKey = typeof window !== 'undefined' ? (window.localStorage.getItem(GEMINI_API_KEY_STORAGE_KEY) || '') : '';
+      const storedModel = typeof window !== 'undefined' ? (window.localStorage.getItem(GEMINI_MODEL_STORAGE_KEY) || '') : '';
 
       const resp = await fetch('/api/ai-task-generator', {
         method: 'POST',

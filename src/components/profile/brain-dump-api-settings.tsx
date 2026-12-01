@@ -15,12 +15,21 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 
-const STORAGE_KEY = 'gemini.apiKey';
-const MODEL_KEY = 'genai.model';
+import {
+    PRESET_GEMINI_MODELS,
+    DEFAULT_GEMINI_MODEL,
+    GEMINI_API_KEY_STORAGE_KEY,
+    GEMINI_MODEL_STORAGE_KEY,
+    splitGeminiModelSelection,
+    resolveGeminiModelSelection,
+} from '@/lib/ai-models';
+
+const STORAGE_KEY = GEMINI_API_KEY_STORAGE_KEY;
+const MODEL_KEY = GEMINI_MODEL_STORAGE_KEY;
 
 export function BrainDumpApiKeySettings() {
     const [apiKey, setApiKey] = useState('');
-    const [modelSelectValue, setModelSelectValue] = useState('gemini-2.5-flash');
+    const [modelSelectValue, setModelSelectValue] = useState(DEFAULT_GEMINI_MODEL);
     const [customModelInput, setCustomModelInput] = useState('');
     const [showKey, setShowKey] = useState(false);
     const [saved, setSaved] = useState(false);
@@ -35,14 +44,10 @@ export function BrainDumpApiKeySettings() {
             setApiKey(storedKey);
             setHasExistingKey(!!storedKey);
 
-            const knownModels = ['gemini-2.5-pro', 'gemini-2.5-flash'];
             if (storedModel) {
-                if (knownModels.includes(storedModel)) {
-                    setModelSelectValue(storedModel);
-                } else {
-                    setModelSelectValue('custom');
-                    setCustomModelInput(storedModel);
-                }
+                const selection = splitGeminiModelSelection(storedModel);
+                setModelSelectValue(selection.selectValue);
+                setCustomModelInput(selection.customModel);
             }
         }
     }, []);
@@ -51,7 +56,7 @@ export function BrainDumpApiKeySettings() {
         if (typeof window !== 'undefined') {
             localStorage.setItem(STORAGE_KEY, apiKey.trim());
             
-            const finalModel = modelSelectValue === 'custom' ? customModelInput.trim() : modelSelectValue.trim();
+            const finalModel = resolveGeminiModelSelection(modelSelectValue, customModelInput);
             if (finalModel) {
                 localStorage.setItem(MODEL_KEY, finalModel);
             }
@@ -135,8 +140,9 @@ export function BrainDumpApiKeySettings() {
                             <SelectValue placeholder="Select a Gemini model" />
                         </SelectTrigger>
                         <SelectContent className="bg-card border-slate-700 text-foreground">
-                            <SelectItem value="gemini-2.5-pro">gemini-2.5-pro</SelectItem>
-                            <SelectItem value="gemini-2.5-flash">gemini-2.5-flash</SelectItem>
+                            {PRESET_GEMINI_MODELS.map((m) => (
+                                <SelectItem key={m.id} value={m.id}>{m.id}</SelectItem>
+                            ))}
                             <SelectItem value="custom">Custom Model...</SelectItem>
                         </SelectContent>
                     </Select>

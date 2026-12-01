@@ -93,6 +93,27 @@ interface ProfileData {
 }
 
 // ── Orders Tab Sub-Component ───────────────────────────────────────────────────
+/** Format an eventsAttended date (Firestore Timestamp shape, ISO string, or Date) as "1 Mar 2026". Returns '' when missing. */
+function formatEventDate(value: any): string {
+  if (!value) return '';
+  try {
+    let date: Date | null = null;
+    if (value instanceof Date) {
+      date = value;
+    } else if (typeof value === 'object' && typeof value.seconds === 'number') {
+      date = new Date(value.seconds * 1000);
+    } else if (typeof value === 'object' && typeof value._seconds === 'number') {
+      date = new Date(value._seconds * 1000);
+    } else {
+      date = new Date(value);
+    }
+    if (!date || Number.isNaN(date.getTime())) return '';
+    return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  } catch {
+    return '';
+  }
+}
+
 function OrdersTab({ uid }: { uid: string }) {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -258,6 +279,7 @@ export function OptimizedProfile({
   const [form, setForm] = useState<any>({});
   const [refreshingPhoto, setRefreshingPhoto] = useState(false);
   const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [bioExpanded, setBioExpanded] = useState(false);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
   const taskIdParam = searchParams.get('task');
   const editFormRef = useRef<(() => any) | null>(null);
@@ -783,26 +805,36 @@ export function OptimizedProfile({
               {profile?.bio && (
                 <div className="prose prose-sm dark:prose-invert max-w-none">
                   <h4 className="font-accent text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-2">Bio</h4>
-                  <p className="text-muted-foreground leading-relaxed font-body">
+                  <p className={`text-muted-foreground leading-relaxed font-body ${bioExpanded ? '' : 'line-clamp-2'}`}>
                     {profile.bio}
                   </p>
+                  {profile.bio.length > 180 && (
+                    <button
+                      type="button"
+                      onClick={() => setBioExpanded((v) => !v)}
+                      className="mt-1 text-xs font-medium text-primary-text hover:underline"
+                    >
+                      {bioExpanded ? 'Show less' : 'Read more'}
+                    </button>
+                  )}
                 </div>
               )}
 
               <Separator className="bg-muted" />
 
-              {/* Skills */}
-              <div>
-                <h4 className="font-accent text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-3">Capabilities</h4>
-                <div className="flex flex-wrap gap-2">
-                  {(profileData?.skills || []).map((s: any) => (
-                    <Badge key={s.id} variant="outline" className="bg-transparent border-border text-muted-foreground font-normal">
-                      {s.name}
-                    </Badge>
-                  ))}
-                  {(profileData?.skills || []).length === 0 && <p className="text-sm text-muted-foreground italic">No skills calibrated.</p>}
+              {/* Skills: the whole section is hidden until the member has calibrated skills. */}
+              {(profileData?.skills || []).length > 0 && (
+                <div>
+                  <h4 className="font-accent text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-3">Capabilities</h4>
+                  <div className="flex flex-wrap gap-2">
+                    {(profileData?.skills || []).map((s: any) => (
+                      <Badge key={s.id} variant="outline" className="bg-transparent border-border text-muted-foreground font-normal">
+                        {s.name}
+                      </Badge>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Socials */}
               <div className="flex gap-2 pt-2">
@@ -852,7 +884,9 @@ export function OptimizedProfile({
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium text-foreground truncate">{event.eventTitle}</p>
-                            <p className="text-[10px] text-muted-foreground font-mono truncate">{event.ticketId}</p>
+                            {formatEventDate(event.attendedAt) ? (
+                              <p className="text-[10px] text-muted-foreground truncate">{formatEventDate(event.attendedAt)}</p>
+                            ) : null}
                           </div>
                           <ArrowRight className="h-3 w-3 text-muted-foreground group-hover:text-primary-text transition-colors shrink-0" />
                         </div>

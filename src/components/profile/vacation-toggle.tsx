@@ -45,9 +45,9 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
     AlertCircle,
+    AlertTriangle,
     CalendarDays,
     CheckCircle2,
-    Clock,
     ListChecks,
     Palmtree,
     RefreshCw,
@@ -192,28 +192,32 @@ function LeaveRequestsList({
                     {requests.map((req) => {
                         const start = formatLeaveDate(req.startDate);
                         const end = formatLeaveDate(req.endDate);
-                        const created = formatLeaveDate(req.createdAt);
+                        const duration = leaveDurationDays(req.startDate, req.endDate);
                         return (
                             <li key={req.id} className="rounded-lg border border-border/70 p-3">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Badge variant="outline" className={statusBadgeClass(req.status)}>
+                                        {statusLabel(req.status)}
+                                    </Badge>
                                     <span className="flex items-center gap-2 text-sm font-medium">
                                         <CalendarDays className="h-4 w-4 text-muted-foreground" />
                                         {start || 'Date not set'} to {end || 'Date not set'}
                                     </span>
-                                    <Badge variant="outline" className={statusBadgeClass(req.status)}>
-                                        {statusLabel(req.status)}
-                                    </Badge>
+                                    {duration !== undefined ? (
+                                        <span className="text-xs text-muted-foreground">
+                                            {duration} day{duration === 1 ? '' : 's'}
+                                        </span>
+                                    ) : null}
                                 </div>
-                                <p className="mt-1 text-sm text-muted-foreground">{leaveTypeLabel(req.leaveType)}</p>
-                                {req.reason ? <p className="mt-1 text-sm">{req.reason}</p> : null}
-                                {req.coveringOfficerName || req.coveringOfficerId ? (
-                                    <p className="mt-1 text-xs text-muted-foreground">
-                                        Covering officer: {req.coveringOfficerName || req.coveringOfficerId}
-                                    </p>
-                                ) : null}
-                                {created ? (
-                                    <p className="mt-1 text-xs text-muted-foreground">Requested on {created}</p>
-                                ) : null}
+                                <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-sm">
+                                    <span className="text-muted-foreground">{leaveTypeLabel(req.leaveType)}</span>
+                                    {req.reason ? (
+                                        <>
+                                            <span aria-hidden>·</span>
+                                            <span>{req.reason}</span>
+                                        </>
+                                    ) : null}
+                                </p>
                                 {(req.status || 'pending').toLowerCase() === 'pending' ? (
                                     confirmCancelId === req.id ? (
                                         <div className="mt-2 rounded-lg border border-border bg-background p-3">
@@ -598,24 +602,26 @@ export default function VacationToggle() {
                     </div>
                 ) : (
                     <div className="space-y-5">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant="outline" className="border-green-500/30 bg-green-500/10 text-green-600">
-                                <CheckCircle2 className="mr-1 h-3 w-3" /> Not On Leave
-                            </Badge>
-                            <span className="text-sm text-muted-foreground">You are not on leave.</span>
-                        </div>
+                        <p className="flex items-center gap-2 text-base font-medium">
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-green-500" aria-hidden />
+                            You are not on leave.
+                        </p>
+                        <Button asChild className="gap-2 font-accent text-[11px] font-semibold uppercase tracking-[0.15em]">
+                            <Link href="/profile/leave">Apply for Leave</Link>
+                        </Button>
                         <div className="space-y-2">
                             <h3 className="font-accent text-[10px] font-semibold uppercase tracking-[0.25em] text-muted-foreground">
-                                Apply for Leave
+                                How it works
                             </h3>
-                            <p className="text-sm text-muted-foreground">
-                                Leave requests are reviewed by an admin. Approval sets your leave status.
-                                It does not move your current tasks automatically, so ask an admin to
-                                reassign them to your covering officer.
+                            <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+                                <li>Send a request.</li>
+                                <li>An admin approves it.</li>
+                                <li>Your leave status turns on.</li>
+                            </ol>
+                            <p className="flex items-start gap-2 pt-1 text-sm text-amber-500">
+                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                                Your tasks do not move on their own. Ask an admin to reassign them to your covering officer.
                             </p>
-                            <Button asChild className="gap-2 font-accent text-[11px] font-semibold uppercase tracking-[0.15em]">
-                                <Link href="/profile/leave">Apply for Leave</Link>
-                            </Button>
                         </div>
                         {returnError ? (
                             <p className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-600">
@@ -636,12 +642,6 @@ export default function VacationToggle() {
                         />
                     </div>
                 )}
-
-                <p className="flex items-start gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
-                    <Clock className="mt-0.5 h-3 w-3 shrink-0" />
-                    Leave status is set only when an admin approves your leave request. You cannot change it
-                    yourself from this page, but you can cancel a request that is still pending.
-                </p>
             </CardContent>
         </Card>
     );

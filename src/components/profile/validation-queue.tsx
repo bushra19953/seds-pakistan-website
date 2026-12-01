@@ -75,6 +75,55 @@ function SectionHeading({ children }: { children: ReactNode }) {
   );
 }
 
+/** "Submitted today" when the submission landed today, else "Submitted 1 Dec". */
+function submittedLabel(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) return 'Submitted today';
+  return `Submitted ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
+}
+
+/** "3 Dec, 23:59" — no seconds. */
+function deadlineLabel(iso?: string): string {
+  if (!iso) return 'No deadline';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return 'No deadline';
+  const date = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return `${date}, ${time}`;
+}
+
+function humanSpan(ms: number): string {
+  const totalMins = Math.floor(ms / 60000);
+  const days = Math.floor(totalMins / 1440);
+  const hours = Math.floor((totalMins % 1440) / 60);
+  const mins = totalMins % 60;
+  if (days > 0) return `${days} ${days === 1 ? 'day' : 'days'}`;
+  if (hours > 0) return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  return `${mins}m`;
+}
+
+/**
+ * Time left to the deadline, toned for the card: muted at a day or more,
+ * amber under 24 hours, red once overdue.
+ */
+function timeLeft(deadline?: string): { text: string; tone: 'muted' | 'amber' | 'red' } | null {
+  if (!deadline) return null;
+  const d = new Date(deadline);
+  if (isNaN(d.getTime())) return null;
+  const diff = d.getTime() - Date.now();
+  if (diff <= 0) return { text: `overdue by ${humanSpan(-diff)}`, tone: 'red' };
+  if (diff < 24 * 60 * 60 * 1000) return { text: `${humanSpan(diff)} left`, tone: 'amber' };
+  const days = Math.floor(diff / (24 * 60 * 60 * 1000));
+  return { text: `${days} ${days === 1 ? 'day' : 'days'} left`, tone: 'muted' };
+}
+
 /**
  * Awaiting Your Validation: tasks submitted by people below the viewer in
  * the reporting chain (or assigned by the viewer) that are waiting for a
@@ -113,6 +162,13 @@ export function ValidationQueue({ onReview }: { onReview?: (taskId: string) => v
   }, [user?.uid]);
 
   if (!items || items.length === 0) return null;
+
+  // Oldest submission first: the queue is worked in arrival order.
+  const sortedItems = [...items].sort((a, b) => {
+    const ta = a.submittedAt ? new Date(a.submittedAt).getTime() : Number.MAX_SAFE_INTEGER;
+    const tb = b.submittedAt ? new Date(b.submittedAt).getTime() : Number.MAX_SAFE_INTEGER;
+    return (isNaN(ta) ? Number.MAX_SAFE_INTEGER : ta) - (isNaN(tb) ? Number.MAX_SAFE_INTEGER : tb);
+  });
 
   const chainLabel = (item: QueueItem) => {
     if (item.via === 'assigner') return 'Assigner';
@@ -321,22 +377,34 @@ export function ValidationQueue({ onReview }: { onReview?: (taskId: string) => v
             {items.length}
           </span>
         </CardTitle>
+        <p className="text-xs text-muted-foreground">
+          Oldest first. You are one level above the submitters.
+        </p>
       </CardHeader>
       <CardContent className="space-y-3">
-        {items.map((item) => (
+        {sortedItems.map((item, index) => {
+          const left = timeLeft(item.deadline);
+          return (
           <div
             key={item.id}
             className="p-4 rounded-xl border border-border bg-card/60 flex flex-col gap-2"
           >
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                {index + 1} of {sortedItems.length}
+              </span>
+              {index === 0 && (
+                <span className="text-[10px] font-bold uppercase tracking-wider bg-primary text-black rounded-full px-2 py-0.5">
+                  Review first
+                </span>
+              )}
+            </div>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="font-semibold text-sm truncate">{item.title}</p>
                 <p className="text-xs text-muted-foreground">
                   Submitted by {item.submitterName}
                   {item.submitterRole ? ` (${item.submitterRole.replace(/_/g, ' ')})` : ''}
-                </p>
-                <p className="text-[11px] text-primary font-medium">
-                  Your role: {chainLabel(item)}
                 </p>
               </div>
               {typeof item.points === 'number' && (
@@ -348,14 +416,33 @@ export function ValidationQueue({ onReview }: { onReview?: (taskId: string) => v
             <div className="flex items-center gap-4 text-[11px] text-muted-foreground">
               {item.submittedAt && (
                 <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3 w-3" /> Submitted {new Date(item.submittedAt).toLocaleDateString()}
+                  <Clock className="h-3 w-3" /> {submittedLabel(item.submittedAt)}
                 </span>
               )}
-              <span>Deadline: {formatDate(item.deadline)}</span>
+              <span>
+                Deadline: {deadlineLabel(item.deadline)}
+                {left && (
+                  <>
+                    {' · '}
+                    <span
+                      className={
+                        left.tone === 'red'
+                          ? 'font-medium text-red-500'
+                          : left.tone === 'amber'
+                            ? 'font-medium text-amber-500'
+                            : undefined
+                      }
+                    >
+                      {left.text}
+                    </span>
+                  </>
+                )}
+              </span>
             </div>
             <div>
               <Button
                 size="sm"
+                variant={index === 0 ? 'default' : 'outline'}
                 className="min-h-[44px]"
                 onClick={() => {
                   if (onReview) onReview(item.id);
@@ -366,7 +453,8 @@ export function ValidationQueue({ onReview }: { onReview?: (taskId: string) => v
               </Button>
             </div>
           </div>
-        ))}
+          );
+        })}
       </CardContent>
 
       <Dialog

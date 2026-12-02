@@ -940,7 +940,9 @@ export function AssignedTasks({ userId, initialTasks, initialTaskId }: { userId:
         .forEach((t: any) => { if (t.assignerId) uids.add(t.assignerId); if (t.assigneeId) uids.add(t.assigneeId); });
       if (uids.size === 0) return;
       const info: Record<string, any> = {};
-      for (const uid of Array.from(uids)) {
+      // Independent per-user reads; they used to run one after another
+      // in a loop. Same per-user fallback semantics, one parallel batch.
+      await Promise.all(Array.from(uids).map(async (uid) => {
         try {
           const userDoc = await getDoc(doc(firestore, 'users', uid));
           if (userDoc.exists()) {
@@ -948,7 +950,7 @@ export function AssignedTasks({ userId, initialTasks, initialTaskId }: { userId:
             info[uid] = { name: data?.displayName || uid, photoURL: data?.photoURL };
           } else { info[uid] = { name: uid }; }
         } catch { info[uid] = { name: uid }; }
-      }
+      }));
       setUserNameCache(info);
     };
     fetchUserNames();

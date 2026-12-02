@@ -327,7 +327,7 @@ export function MyTeam({ initialData }: MyTeamProps) {
 
                 {/* Tasks Tab */}
                 <TabsContent value="tasks">
-                    <TeamTasks />
+                    <TeamTasks initialTeamMembers={reports} />
                 </TabsContent>
             </Tabs>
         </div>

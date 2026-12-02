@@ -535,27 +535,38 @@ export async function GET(
     // the parallel phase). Public viewers pay no subcollection read.
     let warningsDocs: any[] = [];
     let warningsError: any = null;
-    if (wantExtended && (isProfileOwner || isProfileAdmin)) {
-      try {
-        const warningsSnap = await dependentBudget.withBudget('profile-warnings', () =>
-          db.collection('users').doc(userId).collection('warnings').limit(50).get());
-        warningsDocs = warningsSnap.docs;
-      } catch (e) {
-        warningsError = e;
+    // The warnings read and the reports-email resolution are independent
+    // (both gated only on the permission flags computed above), so they
+    // run concurrently instead of as two sequential dependent-phase
+    // round trips. Each keeps its own error semantics: warnings errors
+    // surface in sectionStatuses, email failures leave email: null.
+    const warningsJob = (async () => {
+      if (wantExtended && (isProfileOwner || isProfileAdmin)) {
+        try {
+          const warningsSnap = await dependentBudget.withBudget('profile-warnings', () =>
+            db.collection('users').doc(userId).collection('warnings').limit(50).get());
+          warningsDocs = warningsSnap.docs;
+        } catch (e) {
+          warningsError = e;
+        }
       }
-    }
+    })();
 
     // Reports contact serialization: emails come from the gated contact
     // store and are exposed only to the profile owner or an admin.
-    if (wantExtended && Array.isArray((myTeamRes as any)?.reports) && (myTeamRes as any).reports.length > 0) {
-      if (isProfileOwner || isProfileAdmin) {
-        try {
-          const reportEmails = await dependentBudget.withBudget('profile-myteam-emails', () =>
-            resolveUserEmails(db, (myTeamRes as any).reports.map((r: any) => r.id)));
-          for (const r of (myTeamRes as any).reports) r.email = reportEmails.get(r.id) ?? null;
-        } catch { /* reports keep email: null on resolution failure */ }
+    const reportEmailsJob = (async () => {
+      if (wantExtended && Array.isArray((myTeamRes as any)?.reports) && (myTeamRes as any).reports.length > 0) {
+        if (isProfileOwner || isProfileAdmin) {
+          try {
+            const reportEmails = await dependentBudget.withBudget('profile-myteam-emails', () =>
+              resolveUserEmails(db, (myTeamRes as any).reports.map((r: any) => r.id)));
+            for (const r of (myTeamRes as any).reports) r.email = reportEmails.get(r.id) ?? null;
+          } catch { /* reports keep email: null on resolution failure */ }
+        }
       }
-    }
+    })();
+
+    await Promise.all([warningsJob, reportEmailsJob]);
 
     // -------------------------------------------------------------------------
     // 3. Process Profile & Role (Standard Logic)

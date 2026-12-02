@@ -331,40 +331,56 @@ export function TaskDetailDialog({ task, open, onOpenChange, onTaskUpdated, isMa
         if (!open || !displayTask || !firestore) return;
 
         const hydrate = async () => {
+            // The four lookups are fully independent (different docs,
+            // different setters); they used to run as a sequential chain
+            // of awaits, so opening the dialog paid up to four round
+            // trips end to end. Run them as one parallel batch instead;
+            // each keeps its own guard and error handling.
+            const jobs: Promise<void>[] = [];
             const aid = displayTask.assignerId || displayTask.creatorId;
             if (aid && !assigner.name) {
-                try {
-                    const uSnap = await getDoc(doc(firestore, 'users', aid));
-                    if (uSnap.exists()) setAssigner({
-                        name: uSnap.data().displayName || 'Assigner',
-                        photo: uSnap.data().photoURL
-                    });
-                } catch (e) { console.error(e); }
+                jobs.push((async () => {
+                    try {
+                        const uSnap = await getDoc(doc(firestore, 'users', aid));
+                        if (uSnap.exists()) setAssigner({
+                            name: uSnap.data().displayName || 'Assigner',
+                            photo: uSnap.data().photoURL
+                        });
+                    } catch (e) { console.error(e); }
+                })());
             }
 
             if (displayTask.assigneeId && !assignee.name) {
-                try {
-                    const uSnap = await getDoc(doc(firestore, 'users', displayTask.assigneeId));
-                    if (uSnap.exists()) setAssignee({
-                        name: uSnap.data().displayName || 'Assignee',
-                        photo: uSnap.data().photoURL
-                    });
-                } catch (e) { console.error(e); }
+                jobs.push((async () => {
+                    try {
+                        const uSnap = await getDoc(doc(firestore, 'users', displayTask.assigneeId));
+                        if (uSnap.exists()) setAssignee({
+                            name: uSnap.data().displayName || 'Assignee',
+                            photo: uSnap.data().photoURL
+                        });
+                    } catch (e) { console.error(e); }
+                })());
             }
 
             if (displayTask.projectId && !projectTitle) {
-                try {
-                    const pSnap = await getDoc(doc(firestore, 'projects', displayTask.projectId));
-                    if (pSnap.exists()) setProjectTitle(pSnap.data().title || pSnap.data().name || 'Project');
-                } catch (e) { console.error(e); }
+                jobs.push((async () => {
+                    try {
+                        const pSnap = await getDoc(doc(firestore, 'projects', displayTask.projectId));
+                        if (pSnap.exists()) setProjectTitle(pSnap.data().title || pSnap.data().name || 'Project');
+                    } catch (e) { console.error(e); }
+                })());
             }
 
             if (displayTask.completionBadgeId && !badgeName) {
-                try {
-                    const bSnap = await getDoc(doc(firestore, 'badges', displayTask.completionBadgeId));
-                    if (bSnap.exists()) setBadgeName(bSnap.data().name || 'Badge');
-                } catch (e) { console.error(e); }
+                jobs.push((async () => {
+                    try {
+                        const bSnap = await getDoc(doc(firestore, 'badges', displayTask.completionBadgeId));
+                        if (bSnap.exists()) setBadgeName(bSnap.data().name || 'Badge');
+                    } catch (e) { console.error(e); }
+                })());
             }
+
+            await Promise.all(jobs);
         };
 
         hydrate();

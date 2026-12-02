@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { useFirestore } from '@/firebase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -113,11 +113,15 @@ const PRIORITY_CONFIG = {
     critical: { color: 'text-red-400', bg: 'bg-red-500/20' }
 };
 
-export function TeamTasks() {
+export function TeamTasks({ initialTeamMembers }: { initialTeamMembers?: TeamMember[] } = {}) {
     const { user } = useUser();
     const { showSuccessToast, showErrorToast } = useEnhancedToast();
     const [tasks, setTasks] = useState<Task[]>([]);
-    const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+    const [teamMembers, setTeamMembers] = useState<TeamMember[]>(initialTeamMembers || []);
+    // The hand-over prop is read through a ref inside fetchTasks so the
+    // callback's identity (and the mount effect keyed on it) stays stable.
+    const initialTeamMembersRef = useRef(initialTeamMembers);
+    initialTeamMembersRef.current = initialTeamMembers;
     const [teamSize, setTeamSize] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<{ message: string; type: 'permission' | 'network' | 'unknown' } | null>(null);
@@ -224,16 +228,23 @@ export function TeamTasks() {
             setTasks(tasksData.tasks || []);
             setTeamSize(tasksData.teamSize || 0);
 
-            // Fetch team members
-            try {
-                const teamRes = await fetch('/api/profile/my-team', {
-                    headers: { Authorization: `Bearer ${token}` }
-                });
-                if (teamRes.ok) {
-                    const teamData = await teamRes.json();
-                    setTeamMembers(teamData.reports || []);
-                }
-            } catch { }
+            // Fetch team members — only when the parent (MyTeam) did not
+            // already hand over the very same /api/profile/my-team reports.
+            // MyTeam mounts this component only after its own load has
+            // succeeded, so the hand-over is outcome-identical and drops a
+            // duplicate round trip that also used to run sequentially
+            // behind the tasks fetch above.
+            if (!initialTeamMembersRef.current) {
+                try {
+                    const teamRes = await fetch('/api/profile/my-team', {
+                        headers: { Authorization: `Bearer ${token}` }
+                    });
+                    if (teamRes.ok) {
+                        const teamData = await teamRes.json();
+                        setTeamMembers(teamData.reports || []);
+                    }
+                } catch { }
+            }
 
         } catch (err) {
             setError({ message: err instanceof Error ? err.message : 'Failed to load', type: 'network' });

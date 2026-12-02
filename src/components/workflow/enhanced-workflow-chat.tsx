@@ -277,7 +277,11 @@ function EnhancedWorkflowChat({
       missingUserIds.forEach((userId) => fetchedProfileUidsRef.current.add(userId));
 
       const profiles: Record<string, UserProfile> = {};
-      for (const userId of missingUserIds) {
+      // Independent per-user reads; they used to run one after another
+      // in a loop, so a busy chat paid one round trip per participant
+      // before names/photos resolved. Same per-user fallback, one
+      // parallel batch.
+      await Promise.all(missingUserIds.map(async (userId) => {
         try {
           const userDocRef = doc(firestore, 'users', userId);
           const snap = await getDoc(userDocRef);
@@ -291,7 +295,7 @@ function EnhancedWorkflowChat({
         } catch (error) {
           profiles[userId] = { name: userId };
         }
-      }
+      }));
 
       setUserProfiles((prev) => ({ ...prev, ...profiles }));
     };
